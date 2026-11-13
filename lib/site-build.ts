@@ -60,7 +60,7 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
     // Each select lists only what its contentOf() reads. A bare findMany() would
     // also pull every row's existing deployedContent — a second full copy of the
     // content — purely to throw it away.
-    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages] = await Promise.all([
+    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages, careersPages] = await Promise.all([
       prisma.blog.findMany({
         select: {
           id: true,
@@ -143,12 +143,18 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
       prisma.servicePage.findMany({ select: { slug: true, publishedContent: true } }),
       prisma.adPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
       prisma.micromarketAdPage.findMany({ select: { citySlug: true, slug: true, publishedContent: true, updatedAt: true } }),
+      prisma.careersPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
     ]);
 
     const now = new Date();
     // One transaction across all content tables: a half-recorded deploy would leave one
     // section's badges telling the truth and the other's lying.
     await prisma.$transaction([
+      ...careersPages.map(page => prisma.careersPage.updateMany({
+        where: { slug: page.slug, updatedAt: page.updatedAt },
+        data: { deployedContent: page.publishedContent === null ? Prisma.DbNull : page.publishedContent as Prisma.InputJsonValue,
+          deployedAt: now, updatedAt: page.updatedAt },
+      })),
       ...micromarketAdPages.map(p => prisma.micromarketAdPage.updateMany({
         where: { citySlug: p.citySlug, slug: p.slug, updatedAt: p.updatedAt },
         data: { deployedContent: p.publishedContent === null ? Prisma.DbNull : p.publishedContent as Prisma.InputJsonValue, deployedAt: now, updatedAt: p.updatedAt },

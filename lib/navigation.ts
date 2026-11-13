@@ -16,6 +16,10 @@ export const NAVIGATION_GROUPS: { id: string; label: string; description: string
     { id: 'micromarkets', description: 'Detailed guides to individual warehouse and logistics clusters.', label: 'Micromarkets', href: '/micromarkets' },
   ] },
   { id: 'website', label: 'Website pages', description: 'The information pages that support your website.', items: [
+    { id: 'careers', description: 'Manage openings, careers page copy and general applications.', label: 'Careers', href: '/careers', children: [
+      { id: 'careers-roles', label: 'Roles and page copy', href: '/careers' },
+      { id: 'career-applications', label: 'Applications', href: '/careers/applications' },
+    ] },
     { id: 'ad-pages', description: 'Manage campaign landing page copy, images and enquiry buttons.', label: 'Ad pages', href: '/ad-pages', children: [
       { id: 'ad-bangalore', label: 'Bangalore', href: '/ad-pages/bangalore' },
       { id: 'ad-micromarkets', label: 'Micromarket ad pages', href: '/ad-pages/micromarkets' },

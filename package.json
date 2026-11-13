@@ -23,7 +23,9 @@
     "test:ad-pages": "node --test tests/ad-page-actions.test.mjs tests/ad-page-content.test.mjs tests/micromarket-ad-actions.test.mjs",
     "test:ad-pages:postgres": "node tests/micromarket-ad-postgres.test.mjs",
     "test:previews": "node tests/preview-contract.test.mjs",
-    "test:previews:browser": "node scripts/check-website-previews.mjs"
+    "test:previews:browser": "node scripts/check-website-previews.mjs",
+    "test:careers": "node --test tests/careers-actions.test.mjs tests/career-applications.test.mjs",
+    "test:careers:browser": "node scripts/check-careers-browser.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1109.0",

@@ -204,6 +204,34 @@ export function EditorLoading({ kind, isNew = false }: { kind: EditorKind; isNew
   </Frame>;
 }
 
+export function CareersLoading() {
+  return <Frame label="careers editor" className="max-w-5xl p-6 pb-40 sm:p-10 sm:pb-40">
+    <h1 className="cms-title mb-2">Careers</h1><Skeleton className="h-4 w-48" />
+    <div className="mt-6 space-y-6">
+      <Paragraph /><Tabs />
+      <div className="flex items-center justify-between gap-3"><h2 className="ui-panel-title">Roles</h2><Button>Add role</Button></div>
+      <div className="cms-card space-y-6">
+        <Skeleton className="h-6 w-48" /><Skeleton className="h-5 w-40" />
+        <div className="grid gap-5 sm:grid-cols-2"><Field /><Field /><div className="sm:col-span-2"><Field tall /></div></div>
+        <div className="border-t border-ui-line pt-6"><h3 className="mb-4 text-base font-semibold">Role Chips</h3>
+          <div className="grid gap-5 sm:grid-cols-2"><Field /><Field /><Field /><Field /></div>
+        </div>
+        <Field />
+      </div>
+      {['Fallback Application Email', 'Page Copy', 'General Applications Widget', 'Search Listing'].map(label => <div key={label} className="cms-card py-6 font-semibold">{label}</div>)}
+    </div>
+  </Frame>;
+}
+
+export function CareerApplicationsLoading() {
+  return <Frame label="career applications" className="max-w-5xl p-6 sm:p-10">
+    <h1 className="cms-title mb-4">Career Applications</h1><Paragraph />
+    <div className="mt-8 space-y-4">{[0, 1, 2].map(index => <div key={index} className="cms-card space-y-4 p-5 sm:p-6">
+      <Skeleton className="h-5 w-48" /><Skeleton className="h-4 w-56 max-w-full" /><Paragraph />
+    </div>)}</div>
+  </Frame>;
+}
+
 export function ImportsLoading({ review = false }: { review?: boolean }) {
   return <Frame label={review ? 'import review' : 'content imports'} className={`${review ? 'max-w-6xl' : 'max-w-5xl'} p-4 md:p-8`}>
     {review && <Skeleton className="mb-4 h-4 w-32" />}

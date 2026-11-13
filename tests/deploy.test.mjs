@@ -44,6 +44,10 @@ function harness(options = {}) {
         findMany: async args => { calls.adPageReads.push(args); return [{ slug: 'bangalore', publishedContent: { title: 'Approved ad page' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) }]; },
         updateMany: args => { calls.updates.push(args); return args; },
       },
+      careersPage: {
+        findMany: async () => [{ slug: 'careers', publishedContent: { title: 'Approved careers' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) }],
+        updateMany: args => { calls.updates.push(args); return args; },
+      },
       micromarketAdPage: {
         findMany: async () => [
           { citySlug: 'bengaluru', slug: 'peenya', publishedContent: { title: 'Approved local copy' }, updatedAt: new Date(AD_REVISION) },
@@ -142,7 +146,7 @@ test('valid bearer auth triggers once and snapshots blogs, micromarkets and loca
   assert.ok(h.calls.fetch[0][1].signal instanceof AbortSignal);
   assert.equal(h.calls.sessions, 0);
   assert.equal(h.calls.transactions, 1);
-  assert.deepEqual(h.calls.updates.map((x) => x.where.id ?? x.where.slug).sort(), ['bangalore', 'blog', 'build-to-suit', 'hoskote', 'location', 'micromarket', 'peenya', 'privacy-policy', 'warehouse-search']);
+  assert.deepEqual(h.calls.updates.map((x) => x.where.id ?? x.where.slug).sort(), ['bangalore', 'blog', 'build-to-suit', 'careers', 'hoskote', 'location', 'micromarket', 'peenya', 'privacy-policy', 'warehouse-search']);
   const snapshot = key => h.calls.updates.find(x => (x.where.id ?? x.where.slug) === key).data.deployedContent;
   assert.equal(snapshot('blog').title, 'blog content');
   assert.equal(snapshot('micromarket').title, 'micromarket content');
@@ -150,6 +154,10 @@ test('valid bearer auth triggers once and snapshots blogs, micromarkets and loca
   assert.equal(snapshot('privacy-policy').title, 'Approved policy');
   assert.equal(snapshot('warehouse-search').title, 'Approved service');
   assert.equal(snapshot('bangalore').title, 'Approved ad page');
+  assert.equal(snapshot('careers').title, 'Approved careers');
+  const careers = h.calls.updates.find(x => x.where.slug === 'careers');
+  assert.equal(careers.where.updatedAt.toISOString(), AD_REVISION);
+  assert.equal(careers.data.updatedAt.toISOString(), AD_REVISION);
   assert.equal(snapshot('build-to-suit'), null);
   assert.equal(snapshot('peenya').title, 'Approved local copy');
   assert.equal(snapshot('hoskote'), null);

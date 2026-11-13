@@ -57,6 +57,7 @@ export default async function DashboardPage() {
   const stateStats = locationCard('STATE');
 
   const cards: Record<string, { lead: string; detail: string }> = {
+    careers: { lead: 'Careers & open roles', detail: 'Draft, preview and approve hiring content' },
     'ad-pages': {
       lead: 'City & micromarket ads',
       detail: 'Bangalore and local campaigns',

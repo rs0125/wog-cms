@@ -100,6 +100,13 @@ the corresponding page's width, card or row layout, form sections and save bar.
 Placeholders use neutral fills, expose one loading announcement, and contain no
 focusable controls. Motion stops when reduced motion is requested.
 
+The careers editor puts roles before shared page copy. Role description, chip
+fields and application links have separate groups. Optional chips can be cleared;
+the inline summary reflects their values while the full preview uses the website
+renderer. Field errors open the relevant section and focus the correction.
+New roles start closed, and removal supports undo. Its loading state follows
+the same form order and uses the shared skeleton components.
+
 Internal navigation uses `CmsLink`, which preserves Next's link behavior and
 adds a small progress bar only while navigation is pending. Its brief appearance
 delay avoids a flash on fast clicks. Feedback stays visible when the mobile menu
