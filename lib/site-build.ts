@@ -4,7 +4,6 @@ import { deployHookUrl } from '@/lib/deploy';
 import { contentOf as blogContentOf } from '@/lib/staging';
 import { contentOf as micromarketContentOf } from '@/lib/micromarket-staging';
 import { contentOf as locationContentOf } from '@/lib/location-staging';
-import { listingHubContentOf } from '@/lib/listing-hubs';
 
 export type SiteBuildResult =
   | { ok: true; jobId?: string; warning?: string }
@@ -61,7 +60,7 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
     // Each select lists only what its contentOf() reads. A bare findMany() would
     // also pull every row's existing deployedContent — a second full copy of the
     // content — purely to throw it away.
-    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages, careersPages, listingHubs] = await Promise.all([
+    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages, careersPages] = await Promise.all([
       prisma.blog.findMany({
         select: {
           id: true,
@@ -145,18 +144,12 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
       prisma.adPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
       prisma.micromarketAdPage.findMany({ select: { citySlug: true, slug: true, publishedContent: true, updatedAt: true } }),
       prisma.careersPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
-      prisma.listingHub.findMany(),
     ]);
 
     const now = new Date();
     // One transaction across all content tables: a half-recorded deploy would leave one
     // section's badges telling the truth and the other's lying.
     await prisma.$transaction([
-      ...listingHubs.map(hub => prisma.listingHub.updateMany({
-        where: { path: hub.path, updatedAt: hub.updatedAt },
-        data: { deployedContent: listingHubContentOf({ ...hub, kind: hub.kind as 'STATE' | 'CITY' | 'MICROMARKET' }),
-          deployedAt: now, updatedAt: hub.updatedAt },
-      })),
       ...careersPages.map(page => prisma.careersPage.updateMany({
         where: { slug: page.slug, updatedAt: page.updatedAt },
         data: { deployedContent: page.publishedContent === null ? Prisma.DbNull : page.publishedContent as Prisma.InputJsonValue,

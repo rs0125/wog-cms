@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
-import { createRequire } from 'node:module';
-import ts from 'typescript';
+import { loader } from './helpers/agent-cms.mjs';
 
-const require = createRequire(import.meta.url);
-const root = new URL('../', import.meta.url);
 const header = { path: '/listings/city/hyderabad/secunderabad', kind: 'MICROMARKET', name: 'Secunderabad',
   seoTitle: 'Warehouses for Rent in Secunderabad', h1: 'Warehouses for Rent in Secunderabad',
   metaDescription: '{listings} verified warehouses', contentLine: 'Begumpet and Marredpally sit inside this micromarket.',
@@ -14,27 +9,25 @@ const header = { path: '/listings/city/hyderabad/secunderabad', kind: 'MICROMARK
 
 function harness({ denied = false, count = 1 } = {}) {
   const writes = [];
-  const cache = new Map();
-  function load(name) {
-    if (cache.has(name)) return cache.get(name);
-    const exports = {};
-    cache.set(name, exports);
-    const code = ts.transpileModule(fs.readFileSync(new URL(name, root), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-    vm.runInNewContext(code, { exports, module: { exports }, Date, Object, Set, Number, String,
-      require(id) {
-        if (id === 'zod') return require(id);
-        if (id === '@/lib/auth') return { requireUser: async () => { if (denied) throw new Error('unauthenticated'); } };
-        if (id === '@/lib/prisma') return { prisma: { listingHub: { updateMany: async value => { writes.push(value); return { count }; } } } };
-        if (id === 'next/navigation') return { redirect: path => { throw Object.assign(new Error('redirect'), { path }); } };
-        if (id.startsWith('@/')) return load(id.slice(2) + '.ts');
-        throw new Error(`Unexpected import ${id}`);
-      },
-    });
-    return exports;
-  }
-  return { writes, update: load('app/(authed)/listing-hubs/actions.ts').updateListingHub };
+  const reads = [];
+  const load = loader({
+    '@/lib/auth': { requireUser: async () => { if (denied) throw new Error('unauthenticated'); } },
+    '@/lib/prisma': { prisma: { listingHub: {
+      updateMany: async value => { writes.push(value); return { count }; },
+      findMany: async value => { reads.push(value); return []; },
+      findUnique: async value => { reads.push(value); return null; },
+    } } },
+    'next/navigation': {
+      redirect: path => { throw Object.assign(new Error('redirect'), { path }); },
+      notFound: () => { throw new Error('not found'); },
+    },
+    '@/components/CmsLink': { default: () => null },
+    '@/components/DeployButton': { default: () => null },
+    '@/components/ListingHubForm': { default: () => null },
+    '@/lib/deploy': { isDeployConfigured: () => false },
+  });
+  return { writes, reads, update: load('app/(authed)/listing-hubs/actions.ts').updateListingHub,
+    page: load('app/(authed)/listing-hubs/page.tsx').default };
 }
 
 function form(extra = {}) {
@@ -58,7 +51,7 @@ test('listing header saves require authentication and a current revision', async
 
 test('invalid paths, mismatched page kinds and incomplete FAQs cannot be saved', async () => {
   const h = harness();
-  for (const extra of [{ path: '/outside' }, { kind: 'CITY' }, { faqQuestion: 'An unanswered question?' }, { seoTitle: 'x'.repeat(61) }]) {
+  for (const extra of [{ path: '/outside' }, { path: '/listings/city/hyderabad/-invalid' }, { kind: 'CITY' }, { faqQuestion: 'An unanswered question?' }, { seoTitle: 'x'.repeat(61) }]) {
     assert.equal(typeof await h.update(undefined, form(extra)), 'string');
   }
   assert.equal(h.writes.length, 0);
@@ -74,4 +67,12 @@ test('approved copy and literal placeholders survive saving without changing the
   assert.equal(saved.data.metaDescription, header.metaDescription);
   assert.equal(saved.data.contentLine, header.contentLine);
   assert.deepEqual(saved.data.alternateNames, ['Secunderabad', 'Twin City']);
+});
+
+test('header list and editor authenticate before reading draft content', async () => {
+  const h = harness({ denied: true });
+  for (const params of [{}, { path: header.path }]) {
+    await assert.rejects(h.page({ searchParams: Promise.resolve(params) }), /unauthenticated/);
+  }
+  assert.equal(h.reads.length, 0);
 });

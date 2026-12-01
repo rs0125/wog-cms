@@ -5,7 +5,6 @@ import path from 'node:path';
 import vm from 'node:vm';
 import * as crypto from 'node:crypto';
 import ts from 'typescript';
-import * as zod from 'zod';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BACKEND = 'https://backend.example/maintenance/webp';
@@ -25,19 +24,11 @@ function harness(options = {}) {
     update: (args) => { calls.updates.push(args); return args; },
   });
   const mocks = {
-    zod,
     '@prisma/client': { Prisma: { DbNull: null } },
     '@/lib/prisma': { prisma: {
       blog: table('blog'),
       micromarketPage: table('micromarket'),
       locationPage: table('location'),
-      listingHub: {
-        findMany: async () => [{ path: '/listings/city/bengaluru', kind: 'CITY', name: 'Bangalore',
-          seoTitle: 'Warehouses in Bangalore', h1: 'Warehouses in Bangalore', metaDescription: '{listings} warehouses',
-          contentLine: 'Also known as Bengaluru.', faqQuestion: '', faqAnswer: '', alternateNames: ['Bengaluru'],
-          status: 'PUBLISHED', updatedAt: new Date(AD_REVISION) }],
-        updateMany: args => { calls.updates.push(args); return args; },
-      },
       legalPage: {
         findMany: async () => [{ slug: 'privacy-policy', publishedContent: { title: 'Approved policy' }, draftContent: { title: 'Private draft' } }],
         update: args => { calls.updates.push(args); return args; },
@@ -155,11 +146,7 @@ test('valid bearer auth triggers once and snapshots blogs, micromarkets and loca
   assert.ok(h.calls.fetch[0][1].signal instanceof AbortSignal);
   assert.equal(h.calls.sessions, 0);
   assert.equal(h.calls.transactions, 1);
-  assert.deepEqual(h.calls.updates.map((x) => x.where.id ?? x.where.slug ?? x.where.path).sort(), ['/listings/city/bengaluru', 'bangalore', 'blog', 'build-to-suit', 'careers', 'hoskote', 'location', 'micromarket', 'peenya', 'privacy-policy', 'warehouse-search']);
-  const hub = h.calls.updates.find(x => x.where.path === '/listings/city/bengaluru');
-  assert.equal(hub.data.deployedContent.metaDescription, '{listings} warehouses');
-  assert.equal(hub.where.updatedAt.toISOString(), AD_REVISION);
-  assert.equal(hub.data.updatedAt.toISOString(), AD_REVISION);
+  assert.deepEqual(h.calls.updates.map((x) => x.where.id ?? x.where.slug).sort(), ['bangalore', 'blog', 'build-to-suit', 'careers', 'hoskote', 'location', 'micromarket', 'peenya', 'privacy-policy', 'warehouse-search']);
   const snapshot = key => h.calls.updates.find(x => (x.where.id ?? x.where.slug) === key).data.deployedContent;
   assert.equal(snapshot('blog').title, 'blog content');
   assert.equal(snapshot('micromarket').title, 'micromarket content');

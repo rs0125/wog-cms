@@ -123,12 +123,7 @@ enum BlogStatus {
   PUBLISHED
 }
 
-/// Mirror of the MicromarketPage model in the backend schema — keep in sync by hand.
-///
-/// Editorial content for /overview/{state}/{citySlug}/{slug}. State is derived
-/// from the backend's canonical city geography. Only PUBLISHED rows produce an
-/// overview; existing micromarket listing URLs always render the plain grid.
-/// Listing-grid headers can be published before a long editorial overview exists.
+/// Headers for listing grids, independent of editorial overview publication.
 model ListingHub {
   path             String                @id
   kind             String
@@ -143,12 +138,15 @@ model ListingHub {
   status           MicromarketPageStatus @default(DRAFT)
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
-  deployedAt       DateTime?
-  deployedContent  Json?
 
   @@index([status])
 }
 
+/// Mirror of the MicromarketPage model in the backend schema — keep in sync by hand.
+///
+/// Editorial content for /overview/{state}/{citySlug}/{slug}. State is derived
+/// from the backend's canonical city geography. Only PUBLISHED rows produce an
+/// overview; existing micromarket listing URLs always render the plain grid.
 model MicromarketPage {
   id               Int                   @id @default(autoincrement())
   citySlug         String

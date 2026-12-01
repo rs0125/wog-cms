@@ -5,10 +5,12 @@ import DeployButton from '@/components/DeployButton';
 import { isDeployConfigured } from '@/lib/deploy';
 import { prisma } from '@/lib/prisma';
 import { listingHubSchema } from '@/lib/listing-hubs';
+import { requireUser } from '@/lib/auth';
 
 export default async function ListingHubsPage({ searchParams }: {
   searchParams: Promise<{ path?: string; saved?: string }>;
 }) {
+  await requireUser();
   const params = await searchParams;
   if (params.path) {
     const hub = await prisma.listingHub.findUnique({ where: { path: params.path } });
@@ -20,7 +22,8 @@ export default async function ListingHubsPage({ searchParams }: {
       </div>
       <a className="mb-6 block break-all text-sm text-wareongo-blue underline" href={`https://wareongo.com${hub.path}`} target="_blank" rel="noreferrer">{hub.path}</a>
       {params.saved && <p role="status" className="mb-6 text-sm text-wareongo-green">Header saved. Published headers appear after the next website build.</p>}
-      <ListingHubForm hub={listingHubSchema.parse(hub)} updatedAt={hub.updatedAt.toISOString()} />
+      <ListingHubForm key={`${hub.path}:${hub.updatedAt.toISOString()}`}
+        hub={listingHubSchema.parse(hub)} updatedAt={hub.updatedAt.toISOString()} />
     </main>;
   }
   const hubs = await prisma.listingHub.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }],

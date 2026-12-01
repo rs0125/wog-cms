@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
+const slug = '[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?';
+const pathsByKind = {
+  STATE: new RegExp(`^/listings/state/${slug}$`),
+  CITY: new RegExp(`^/listings/city/${slug}$`),
+  MICROMARKET: new RegExp(`^/listings/city/${slug}/${slug}$`),
+};
+
 export const listingHubSchema = z.object({
-  path: z.string().regex(/^\/listings\/(city|state)\/[a-z0-9-]+(?:\/[a-z0-9-]+)?$/),
+  path: z.string(),
   kind: z.enum(['STATE', 'CITY', 'MICROMARKET']),
   name: z.string().trim().min(1),
   seoTitle: z.string().trim().min(1).max(60),
@@ -14,9 +21,6 @@ export const listingHubSchema = z.object({
   status: z.enum(['DRAFT', 'PUBLISHED']),
 }).refine(hub => Boolean(hub.faqQuestion) === Boolean(hub.faqAnswer), {
   message: 'Provide both the FAQ question and answer, or leave both empty.', path: ['faqQuestion'],
-}).refine(hub => hub.kind === 'STATE' ? /^\/listings\/state\/[^/]+$/.test(hub.path)
-  : hub.kind === 'CITY' ? /^\/listings\/city\/[^/]+$/.test(hub.path)
-  : /^\/listings\/city\/[^/]+\/[^/]+$/.test(hub.path), { message: 'Page kind must match its existing URL.', path: ['path'] });
+}).refine(hub => pathsByKind[hub.kind].test(hub.path), { message: 'Page kind must match its existing URL.', path: ['path'] });
 
 export type ListingHubCopy = z.infer<typeof listingHubSchema>;
-export const listingHubContentOf = (hub: ListingHubCopy) => listingHubSchema.parse(hub);
