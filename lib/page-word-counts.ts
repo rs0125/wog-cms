@@ -31,14 +31,15 @@ type EditorialCopy = {
 } & Partial<Record<
   'heroEyebrow' | 'marketHeading' | 'marketProse' | 'rentsHeading' | 'rentsProse'
   | 'specHeading' | 'specProse' | 'corridorHeading' | 'corridorProse'
-  | 'complianceHeading' | 'complianceProse' | 'citiesHeading' | 'inventoryHeading', string | null
+  | 'complianceHeading' | 'complianceProse' | 'citiesHeading' | 'inventoryHeading'
+  | 'accessHeading' | 'accessProse', string | null
 >>;
 
 export type EditorialScope = 'micromarket' | 'city' | 'state';
 
 /** Each scope lists only the sections it renders; a state's grid sits third. */
 const EDITORIAL_ORDER = {
-  micromarket: ['title', 'hero', 'inventory', 'market', 'pricing', 'specification', 'faqs'],
+  micromarket: ['title', 'hero', 'inventory', 'market', 'access', 'pricing', 'specification', 'faqs'],
   city: ['title', 'hero', 'inventory', 'market', 'corridors', 'pricing', 'specification', 'compliance', 'faqs'],
   state: ['title', 'hero', 'market', 'cities', 'inventory', 'pricing', 'specification', 'compliance', 'faqs'],
 } as const;
@@ -48,6 +49,7 @@ export function editorialWordSections(content: EditorialCopy, scope: EditorialSc
     title: wordSection('title', 'Page heading & eyebrow', [content.h1, content.heroEyebrow], { formatted: false }),
     hero: wordSection('hero', 'Opening paragraph', [content.heroProse]),
     market: wordSection('market', 'Market', [content.marketHeading, content.marketProse]),
+    access: wordSection('access', 'Access and connectivity', [content.accessHeading, content.accessProse]),
     cities: wordSection('cities', 'Cities heading', [content.citiesHeading], { formatted: false }),
     corridors: wordSection('corridors', 'Localities', [content.corridorHeading, content.corridorProse]),
     pricing: wordSection('pricing', 'Pricing', [content.rentsHeading, content.rentsProse]),

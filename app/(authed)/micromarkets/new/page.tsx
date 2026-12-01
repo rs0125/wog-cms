@@ -72,6 +72,10 @@ export default async function NewMicromarketPage({
     ],
     relatedBlogs: [],
     statOverrides: NO_OVERRIDES,
+    accessHeading: null,
+    accessProse: null,
+    accessRows: null,
+    accessCaption: null,
     status: 'DRAFT',
   };
 

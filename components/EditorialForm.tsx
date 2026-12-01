@@ -24,7 +24,8 @@ import {
   type EditorialImage,
   type StatOverrides,
 } from '@/lib/editorial-schema';
-import { keyAll, keyed, removeAt, replaceAt, unkey, type Keyed } from '@/lib/keyed';
+import { keyAll, keyed, removeAt, replaceAt, swap, unkey, type Keyed } from '@/lib/keyed';
+import { ACCESS_ROW_LIMIT, type AccessRow } from '@/lib/micromarket-schema';
 import type { SaveResult } from '@/lib/action-results';
 import AiWriting from './AiWriting';
 
@@ -73,8 +74,21 @@ export interface EditorialFormPage extends CityOverviewContent, StateOverviewCon
   faqs: EditorialFaq[];
   relatedBlogs: string[];
   statOverrides: StatOverrides;
+  /** Access and Connectivity — micromarkets only, so absent on city and state pages. */
+  accessHeading?: string | null;
+  accessProse?: string | null;
+  accessRows?: AccessRow[] | null;
+  accessCaption?: string | null;
   status: 'DRAFT' | 'PUBLISHED';
 }
+
+const BLANK_ACCESS_ROW: AccessRow = { point: '', nearest: '', distance: '', why: '' };
+const ACCESS_CELLS = [
+  ['point', 'Point', 'National highway'],
+  ['nearest', 'Nearest', 'NH-48 (Tumkur Road)'],
+  ['distance', 'Distance', 'about 2.5 km'],
+  ['why', 'Why it matters', 'Line-haul freight'],
+] as const;
 
 export default function EditorialForm({
   page,
@@ -146,6 +160,19 @@ export default function EditorialForm({
   const [faqs, setFaqs] = useState<Keyed<EditorialFaq>[]>(() => keyAll(page.faqs));
   const [relatedBlogs, setRelatedBlogs] = useState<string[]>(page.relatedBlogs);
   const [statOverrides, setStatOverrides] = useState<StatOverrides>(page.statOverrides);
+  const [accessProse, setAccessProse] = useState(page.accessProse ?? '');
+  const [accessRows, setAccessRows] = useState<Keyed<AccessRow>[]>(() => keyAll(page.accessRows ?? []));
+  // Kept apart from `text` so the AI-writing round trip, which rewrites every
+  // key in `text`, never touches the access copy it does not edit.
+  const [accessText, setAccessText] = useState({
+    accessHeading: page.accessHeading ?? '',
+    accessCaption: page.accessCaption ?? '',
+  });
+  const bindAccess = (key: keyof typeof accessText) => ({
+    value: accessText[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setAccessText((t) => ({ ...t, [key]: e.target.value })),
+  });
   // Null is the default list; see StateCitiesEditor.
   const [cityList, setCityList] = useState<Keyed<StateCityEntry>[] | null>(
     () => page.stateCities?.length ? keyAll(page.stateCities) : null,
@@ -193,7 +220,9 @@ export default function EditorialForm({
   const isState = identity.scope === 'state';
   const wordCounts = editorialWordSections({
     ...text, heroProse, marketProse, rentsProse, specProse, corridorProse, complianceProse, faqs: plainFaqs,
+    accessHeading: accessText.accessHeading, accessProse,
   }, identity.scope);
+  const plainAccessRows = unkey(accessRows);
   // Derived for the slug as typed, the way the site derives them at build.
   const candidates = isState ? stateCandidates(slug, cityInventory) : [];
   /** The URL the site will serve this content at, shown back to the editor. */
@@ -220,6 +249,7 @@ export default function EditorialForm({
       <input type="hidden" name="heroImage" value={heroImage ? JSON.stringify(heroImage) : ''} />
       <input type="hidden" name="marketImage" value={marketImage ? JSON.stringify(marketImage) : ''} />
       {isState && <input type="hidden" name="stateCities" value={cityList ? JSON.stringify(unkey(cityList)) : ''} />}
+      {isMicromarket && <input type="hidden" name="accessRows" value={JSON.stringify(plainAccessRows)} />}
 
       <AiWriting
         target={{ type: identity.scope, slug, ...(isMicromarket ? { citySlug } : {}) }}
@@ -466,6 +496,81 @@ export default function EditorialForm({
         </div>
       </section>
 
+      {isMicromarket && <section className="space-y-5" data-editor-section="access">
+        <div>
+          <h2 className="text-base font-semibold text-wareongo-blue">
+            Access and connectivity <span className="ml-1 text-xs font-normal text-wareongo-slate">optional section</span>
+          </h2>
+          <p className="mt-1 text-xs text-wareongo-slate">
+            How trucks and staff reach this belt: one paragraph and a distance table, shown after
+            Market. Distances are text as written (&ldquo;under 1 km&rdquo;, &ldquo;about 8 km&rdquo;)
+            and rows appear in this order. The section hides when both the paragraph and the table are empty.
+          </p>
+        </div>
+
+        <HeadingField name="accessHeading" placeholder="Access and Connectivity in {place}" {...bindAccess('accessHeading')} />
+
+        <ProseField name="accessProse" label="Access paragraph" value={accessProse} onChange={setAccessProse} rows={5} />
+
+        <div>
+          <span className="cms-label">Distance table</span>
+          <div className="space-y-3">
+            {accessRows.map(({ key, value: row }, i) => (
+              <div key={key} className="cms-card" data-access-row={i}>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-wareongo-slate">Row {i + 1}</span>
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    <button type="button" className="cms-btn" disabled={i === 0}
+                      onClick={() => { touch(); setAccessRows(swap(accessRows, i, i - 1)); }}>Move up</button>
+                    <button type="button" className="cms-btn" disabled={i === accessRows.length - 1}
+                      onClick={() => { touch(); setAccessRows(swap(accessRows, i, i + 1)); }}>Move down</button>
+                    <button type="button" className="cms-btn-danger"
+                      onClick={() => { touch(); setAccessRows(removeAt(accessRows, i)); }}>Remove</button>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {ACCESS_CELLS.map(([cell, label, placeholder]) => (
+                    <div key={cell}>
+                      <label className="cms-label" htmlFor={`access-${key}-${cell}`}>{label}</label>
+                      <input
+                        id={`access-${key}-${cell}`}
+                        value={row[cell]}
+                        placeholder={placeholder}
+                        onChange={(e) => setAccessRows(replaceAt(accessRows, i, { ...row, [cell]: e.target.value }))}
+                        className="cms-input"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="cms-btn"
+              disabled={accessRows.length >= ACCESS_ROW_LIMIT}
+              onClick={() => { touch(); setAccessRows([...accessRows, keyed({ ...BLANK_ACCESS_ROW })]); }}
+            >
+              + Row
+            </button>
+            <p className="cms-hint">Up to {ACCESS_ROW_LIMIT} rows. A row left completely blank is ignored; a half-filled one blocks saving.</p>
+          </div>
+        </div>
+
+        <div>
+          <label className="cms-label" htmlFor="accessCaption">
+            Source note <span className="ml-1 normal-case tracking-normal opacity-70">optional</span>
+          </label>
+          <input
+            id="accessCaption"
+            name="accessCaption"
+            {...bindAccess('accessCaption')}
+            placeholder="Straight-line distance from the centre of the micromarket to the nearest of each. Map data © OpenStreetMap contributors."
+            className="cms-input"
+          />
+          <p className="cms-hint">Shown under the table as its caption: where the distances come from.</p>
+        </div>
+      </section>}
+
       {isState && <section className="space-y-5">
         <div><h2 className="text-base font-semibold text-wareongo-blue">Cities <span className="ml-1 text-xs font-normal text-wareongo-slate">optional heading and list</span></h2>
           <p className="mt-1 text-xs text-wareongo-slate">The table and photo cards show these cities in order. By default that is the 4 cities in this state with the most listings. Each card uses the city&apos;s best T1 listing photo unless you upload one. A city with a published overview links to it, any other city in our listings links to its listing page, and a city not in our listings shows no figures and no link. The state&apos;s other cities with listings are named in a line under the cards.</p></div>
@@ -636,6 +741,10 @@ export default function EditorialForm({
         heroProse, marketProse, rentsProse, specProse, corridorProse, complianceProse,
         heroImage, marketImage, faqs: plainFaqs, relatedBlogs, statOverrides,
         stateCities: cityList && unkey(cityList),
+        ...(isMicromarket ? {
+          accessHeading: accessText.accessHeading, accessProse, accessCaption: accessText.accessCaption,
+          accessRows: plainAccessRows,
+        } : {}),
       } }} />}
 
       <div className="fixed inset-x-0 bottom-0 z-20 lg:left-64 border-t border-ui-line bg-wareongo-ivory/95 px-6 py-3 backdrop-blur">
@@ -682,11 +791,12 @@ function ProseField({
   label: string;
   value: string;
   onChange: (next: string) => void;
-  band: keyof typeof PROSE_BANDS;
+  /** Editorial word target; omitted where the spec sets none. */
+  band?: keyof typeof PROSE_BANDS;
   rows: number;
   required?: boolean;
 }) {
-  const { min, max } = PROSE_BANDS[band];
+  const target = band ? PROSE_BANDS[band] : null;
   const words = countWords(value);
 
   return (
@@ -698,7 +808,7 @@ function ProseField({
         </label>
         <div id={`${name}-word-count`} className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <WordCount count={words} />
-          <span className="text-xs text-wareongo-slate">Target: {min}–{max} words</span>
+          {target && <span className="text-xs text-wareongo-slate">Target: {target.min}–{target.max} words</span>}
         </div>
       </div>
       <FormattedTextarea

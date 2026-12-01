@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { blogSchema } from '../blog-schema';
 import { editorialFields, optionalProse } from '../editorial-schema';
 import { stateCitiesSchema } from '../location-schema';
+import { accessFields } from '../micromarket-schema';
 import {
   serviceDraftSchema,
   servicePublishSchema,
@@ -93,7 +94,8 @@ const schemas = {
     citiesHeading: optionalProse.optional().default(null),
     stateCities: stateCitiesSchema.optional().default(null),
   }),
-  micromarket: overview,
+  // Access columns follow every shared column; accessRows is a JSON array cell.
+  micromarket: overview.extend(accessFields),
   service: serviceDraftSchema.omit({ slug: true }).strict(),
   legal: z.object(legalContentSchema.shape).omit({ slug: true }).strict(),
   ad: (inferred(adTemplate) as z.ZodObject).omit({ slug: true }),

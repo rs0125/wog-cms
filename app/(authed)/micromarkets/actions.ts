@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { refresh } from 'next/cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { micromarketSchema, pruneOverrides } from '@/lib/micromarket-schema';
+import { cleanAccessRows, micromarketSchema, pruneOverrides } from '@/lib/micromarket-schema';
 import { requireUser } from '@/lib/auth';
 import { writingSaveError } from '@/lib/ai-writing-guard';
 import type { DeployedContent } from '@/lib/micromarket-staging';
@@ -33,8 +33,8 @@ const orNull = (formData: FormData, key: string) => {
   return v === '' ? null : v;
 };
 
-// faqs / relatedBlogs / the two images post as JSON strings because they're
-// nested structures; everything else arrives as plain fields.
+// faqs / relatedBlogs / the access rows / the two images post as JSON strings
+// because they're nested structures; everything else arrives as plain fields.
 function parseForm(formData: FormData) {
   const json = (key: string) => {
     const raw = String(formData.get(key) ?? '');
@@ -67,6 +67,10 @@ function parseForm(formData: FormData) {
     faqs: json('faqs') ?? [],
     relatedBlogs: json('relatedBlogs') ?? [],
     statOverrides: json('statOverrides'),
+    accessHeading: orNull(formData, 'accessHeading'),
+    accessProse: orNull(formData, 'accessProse'),
+    accessRows: cleanAccessRows(json('accessRows')),
+    accessCaption: orNull(formData, 'accessCaption'),
     status: String(formData.get('status') ?? 'DRAFT'),
   });
 }
@@ -82,6 +86,7 @@ const toRow = (m: ReturnType<typeof parseForm>) => ({
   // nested null in a Json write, and a stored object full of nulls would reach
   // the generated website module for every page that overrides nothing.
   statOverrides: (pruneOverrides(m.statOverrides) ?? Prisma.DbNull) as Prisma.InputJsonValue,
+  accessRows: m.accessRows?.length ? (m.accessRows as Prisma.InputJsonValue) : Prisma.DbNull,
 });
 
 /**
@@ -305,6 +310,11 @@ export async function revertMicromarket(
         faqs: snap.faqs as Prisma.InputJsonValue,
         relatedBlogs: snap.relatedBlogs,
         statOverrides: (snap.statOverrides ?? Prisma.DbNull) as Prisma.InputJsonValue,
+        // Absent from snapshots deployed before the section existed: none then.
+        accessHeading: snap.accessHeading ?? null,
+        accessProse: snap.accessProse ?? null,
+        accessRows: (snap.accessRows ?? Prisma.DbNull) as Prisma.InputJsonValue,
+        accessCaption: snap.accessCaption ?? null,
         status: snap.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT',
       },
     });

@@ -257,6 +257,11 @@ export class CmsRepository {
         data.marketImage = content.marketImage ?? Prisma.DbNull;
         if (target.page_type === 'state')
           data.stateCities = content.stateCities ?? Prisma.DbNull;
+        // No rows is SQL NULL, the same single "absent" value the editor writes.
+        if (target.page_type === 'micromarket')
+          data.accessRows = (content.accessRows as unknown[] | null)?.length
+            ? content.accessRows
+            : Prisma.DbNull;
         data.statOverrides =
           pruneOverrides(
             content.statOverrides as Parameters<typeof pruneOverrides>[0],

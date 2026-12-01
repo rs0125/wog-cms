@@ -1,5 +1,5 @@
 import 'server-only';
-import { Prisma } from '@prisma/client';
+import { Prisma, type MicromarketPage } from '@prisma/client';
 import { prisma } from './prisma';
 import type { ContentSource as BlogContent, ContentState } from './staging';
 import type { EditorialFields } from './editorial-staging';
@@ -20,6 +20,9 @@ const editorialFields = [
   'relatedBlogs', 'statOverrides', 'status',
 ] as const satisfies readonly (keyof EditorialFields)[];
 const cityFields = ['corridorHeading', 'corridorProse'] as const;
+// Present in a micromarket snapshot only when set — see contentOf in
+// ./micromarket-staging.ts — so NULLs are stripped before the compare.
+const accessFields = ['accessHeading', 'accessProse', 'accessRows', 'accessCaption'] as const satisfies readonly (keyof MicromarketPage)[];
 const stateFields = ['citiesHeading', 'stateCities'] as const;
 
 // Only module-owned identifiers enter raw SQL; all request values are bound.
@@ -90,7 +93,7 @@ export function getLocationSummaries(kind?: LocationKind) {
 
 export function getMicromarketSummaries() {
   return prisma.$queryRaw<MicromarketSummary[]>(Prisma.sql`
-    SELECT "id", "citySlug", "slug", "name", ${state(content(['citySlug', 'slug', ...editorialFields]))}, ${revertable}
+    SELECT "id", "citySlug", "slug", "name", ${state(Prisma.sql`(${content(['citySlug', 'slug', ...editorialFields])} || jsonb_strip_nulls(${content(accessFields)}))`)}, ${revertable}
     FROM "MicromarketPage"`);
 }
 

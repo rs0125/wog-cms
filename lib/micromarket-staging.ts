@@ -45,14 +45,36 @@ export type ContentSource = Pick<
   | 'faqs'
   | 'relatedBlogs'
   | 'statOverrides'
+  | 'accessHeading'
+  | 'accessProse'
+  | 'accessRows'
+  | 'accessCaption'
   | 'status'
 >;
 
-/** Exactly the fields that reach the site. Identity first, then the shared set. */
-export type DeployedContent = Flatten<{ citySlug: string; slug: string } & EditorialFields>;
+/** Access and Connectivity, micromarkets only. A snapshot carries only the set ones. */
+export interface AccessContent {
+  accessHeading?: string;
+  accessProse?: string;
+  accessRows?: unknown;
+  accessCaption?: string;
+}
+export const ACCESS_KEYS = ['accessHeading', 'accessProse', 'accessRows', 'accessCaption'] as const;
 
+/** Exactly the fields that reach the site. Identity first, then the shared set. */
+export type DeployedContent = Flatten<{ citySlug: string; slug: string } & EditorialFields & AccessContent>;
+
+/**
+ * Access fields join the snapshot only when set. Snapshots deployed before the
+ * section existed have none of these keys, so a page without access content
+ * must still compare equal to them rather than turning Staged. The SQL twin in
+ * ./content-summaries.ts strips the same NULLs.
+ */
 export function contentOf(m: ContentSource): DeployedContent {
-  return { citySlug: m.citySlug, slug: m.slug, ...editorialContentOf(m) };
+  const access = Object.fromEntries(
+    ACCESS_KEYS.filter((key) => m[key] !== null && m[key] !== undefined).map((key) => [key, m[key]]),
+  ) as AccessContent;
+  return { citySlug: m.citySlug, slug: m.slug, ...editorialContentOf(m), ...access };
 }
 
 export function stateOf(

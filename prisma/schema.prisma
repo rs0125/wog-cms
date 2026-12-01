@@ -173,6 +173,12 @@ model MicromarketPage {
   /// Partial and optional — see the backend schema for the full contract, and
   /// lib/micromarket-schema.ts for the validated shape.
   statOverrides    Json?
+  /// Access and Connectivity section, micromarkets only. accessRows is an
+  /// ordered array of { point, nearest, distance, why }; NULL means no rows.
+  accessHeading    String?
+  accessProse      String?
+  accessRows       Json?
+  accessCaption    String?
   status           MicromarketPageStatus @default(DRAFT)
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt

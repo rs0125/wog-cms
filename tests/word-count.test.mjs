@@ -128,7 +128,8 @@ test('location totals include authored headings and FAQs, with scope-only copy c
   assert.equal(totalWords(editorialWordSections(content, 'city')), 23);
   assert.equal(totalWords(editorialWordSections(content, 'state')), 22);
   const ids = scope => plain(editorialWordSections(content, scope).map(section => section.id));
-  assert.deepEqual(ids('micromarket'), ['title', 'hero', 'inventory', 'market', 'pricing', 'specification', 'faqs']);
+  assert.deepEqual(ids('micromarket'), ['title', 'hero', 'inventory', 'market', 'access', 'pricing', 'specification', 'faqs']);
+  assert.equal(totalWords(editorialWordSections({ ...content, accessHeading: 'Access here', accessProse: 'Three **access** words' }, 'micromarket')), 20);
   assert.deepEqual(ids('city'), ['title', 'hero', 'inventory', 'market', 'corridors', 'pricing', 'specification', 'compliance', 'faqs']);
   assert.deepEqual(ids('state'), ['title', 'hero', 'market', 'cities', 'inventory', 'pricing', 'specification', 'compliance', 'faqs']);
   assert.deepEqual(plain(editorialWordSections(content, 'state')[3]), { id: 'cities', label: 'Cities heading', words: 3 });
