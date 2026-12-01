@@ -11,6 +11,7 @@ export const NAVIGATION_GROUPS: { id: string; label: string; description: string
     { id: 'imports', description: 'Review incoming drafts before approving them for a website build.', label: 'Content imports', href: '/imports' },
   ] },
   { id: 'overviews', label: 'Overview pages', description: 'Market guides, organized from states to individual clusters.', items: [
+    { id: 'listing-hubs', description: 'Titles, headings and alternate names for warehouse listing pages.', label: 'Listing headers', href: '/listing-hubs' },
     { id: 'states', description: 'Regional market context and state-wide warehouse overviews.', label: 'States', href: '/locations?kind=STATE' },
     { id: 'cities', description: 'City market guides, rental trends and local warehouse insights.', label: 'Cities', href: '/locations?kind=CITY' },
     { id: 'micromarkets', description: 'Detailed guides to individual warehouse and logistics clusters.', label: 'Micromarkets', href: '/micromarkets' },

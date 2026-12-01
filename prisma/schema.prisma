@@ -128,6 +128,27 @@ enum BlogStatus {
 /// Editorial content for /overview/{state}/{citySlug}/{slug}. State is derived
 /// from the backend's canonical city geography. Only PUBLISHED rows produce an
 /// overview; existing micromarket listing URLs always render the plain grid.
+/// Listing-grid headers can be published before a long editorial overview exists.
+model ListingHub {
+  path             String                @id
+  kind             String
+  name             String
+  seoTitle         String
+  h1               String
+  metaDescription  String
+  contentLine      String                @default("")
+  faqQuestion      String                @default("")
+  faqAnswer        String                @default("")
+  alternateNames   String[]              @default([])
+  status           MicromarketPageStatus @default(DRAFT)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  deployedAt       DateTime?
+  deployedContent  Json?
+
+  @@index([status])
+}
+
 model MicromarketPage {
   id               Int                   @id @default(autoincrement())
   citySlug         String
