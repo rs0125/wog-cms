@@ -2,6 +2,7 @@
 
 import { Prisma } from '@prisma/client';
 import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/auth';
 import { writingSaveError } from '@/lib/ai-writing-guard';
@@ -29,6 +30,11 @@ export async function saveServicePage(_prev: SaveResult | undefined, form: FormD
   if (importError) return { ok: false, error: importError };
 
   try {
+    if (intent !== 'unpublish' && parsed.data.related.length) {
+      const blogs = await prisma.blog.findMany({ where: { slug: { in: parsed.data.related } }, select: { slug: true } });
+      const missing = parsed.data.related.filter(slug => !blogs.some(blog => blog.slug === slug));
+      if (missing.length) return { ok: false, error: `Related blogs no longer exist: ${missing.join(', ')}. Update the selection before saving.` };
+    }
     const data = {
       draftContent: parsed.data,
       ...(intent === 'publish' ? { publishedContent: parsed.data } : {}),
@@ -49,5 +55,7 @@ export async function saveServicePage(_prev: SaveResult | undefined, form: FormD
     console.error('[services] save failed');
     return { ok: false, error: 'Could not save this page. Your edits are still here; please try again.' };
   }
+  revalidatePath('/services');
+  revalidatePath(`/services/${slug}`);
   redirect(`/services/${slug}?saved=${intent}`);
 }

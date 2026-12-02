@@ -29,6 +29,7 @@ const overviewFields = {
   marketHeading: true, marketProse: true, rentsHeading: true, rentsProse: true,
   specHeading: true, specProse: true, inventoryHeading: true, faqs: true,
 } as const;
+const serviceWritingFields = { title: true, seoTitle: true, description: true, summary: true, author: true, keywords: true, blocks: true, faqs: true } as const;
 const adRequiredText = z.string().trim().min(1, 'required').max(AD_TEXT_LIMIT);
 // The ad editor's native validator is template-based rather than Zod. Use that
 // same template and its shared rules, including per-card identities.
@@ -56,7 +57,7 @@ const schemas = {
   city: locationSchema.in.pick({ ...overviewFields, corridorHeading: true, corridorProse: true, complianceHeading: true, complianceProse: true }),
   state: locationSchema.in.pick({ ...overviewFields, citiesHeading: true, complianceHeading: true, complianceProse: true }),
   micromarket: micromarketSchema.pick(overviewFields),
-  service: serviceDraftSchema.omit({ slug: true }),
+  service: serviceDraftSchema.pick(serviceWritingFields),
   legal: z.object(legalContentSchema.shape).pick({ title: true, seoTitle: true, description: true, blocks: true, notice: true }),
   ad: z.object(Object.fromEntries(['copy', 'benefits', 'services', 'audiences', 'areaGroups', 'rentGuide', 'faqs']
     .map(k => [k, adShape(adTemplate[k as keyof typeof adTemplate], k)]))),
@@ -136,7 +137,7 @@ export function writingJsonSchema(type: WritingType): JsonSchema {
     if (type === 'service') {
       // A publishable service must satisfy both halves of the native pipeline:
       // draft size limits AND required writing. Keep those contracts intact.
-      schema.allOf = [exportSchema(z.object(servicePublishSchema.out.shape).omit({ slug: true }))];
+      schema.allOf = [exportSchema(z.object(servicePublishSchema.out.shape).pick(serviceWritingFields))];
     }
     schemaCache.set(type, schema);
   }

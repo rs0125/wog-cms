@@ -4,6 +4,8 @@ import { useActionState, useState } from 'react';
 import BlockEditor from './BlockEditor';
 import FormattedTextarea from './FormattedTextarea';
 import ServicePreview from './ServicePreview';
+import SingleImagePicker from './SingleImagePicker';
+import RelatedPicker, { type BlogOption } from './RelatedPicker';
 import DeployButton from './DeployButton';
 import WordCountSummary, { WordCount } from './WordCount';
 import { articleWordSections } from '@/lib/page-word-counts';
@@ -14,15 +16,18 @@ import { keyAll, keyed, removeAt, replaceAt, unkey, type Keyed } from '@/lib/key
 import type { SaveResult } from '@/lib/action-results';
 import AiWriting from './AiWriting';
 
-export default function ServiceForm({ content, expectedUpdatedAt, state, action, deployable }: {
+export default function ServiceForm({ content, expectedUpdatedAt, state, action, deployable, relatedOptions = [] }: {
   content: ServiceContent; expectedUpdatedAt: string; deployable: boolean;
+  relatedOptions?: BlogOption[];
   state: { hasDraft: boolean; staged: boolean; published: boolean; deployed?: boolean };
   action: (prev: SaveResult | undefined, form: FormData) => Promise<SaveResult>;
 }) {
   const [result, formAction, pending] = useActionState(action, undefined);
   const [tab, setTab] = useState<'edit' | 'preview'>('edit');
   const [edited, setEdited] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [blocksUploading, setBlocksUploading] = useState(false);
+  const [thumbnailUploading, setThumbnailUploading] = useState(false);
+  const uploading = blocksUploading || thumbnailUploading;
   const [fields, setFields] = useState(content);
   const [keywords, setKeywords] = useState(content.keywords.join(', '));
   const [blocks, setBlocks] = useState<Keyed<BlogBlock>[]>(() => keyAll(content.blocks));
@@ -33,11 +38,12 @@ export default function ServiceForm({ content, expectedUpdatedAt, state, action,
     id: key, name: key, value: fields[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setFields(f => ({ ...f, [key]: e.target.value })),
   });
-  return <form action={formAction} onInput={() => setEdited(true)} onSubmit={event => { if (uploading) event.preventDefault(); }} className="mt-6 pb-48">
+  return <form action={formAction} onInput={() => setEdited(true)} onSubmit={event => { if (pending || uploading) event.preventDefault(); }} className="mt-6 pb-48">
     <input type="hidden" name="slug" value={content.slug} />
     <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
     <input type="hidden" name="content" value={JSON.stringify(preview)} />
-    <p className="mb-5 text-sm text-wareongo-slate">Drafts can be unfinished. Add an introduction and page content, then save for the next build to publish the page and its footer link.</p>
+    <fieldset disabled={pending} aria-busy={pending} className="min-w-0">
+    <p className="mb-5 text-sm text-wareongo-slate">Use the same article blocks, images and SEO fields as blogs. Save your draft here, then use Publish Service Pages on the Services screen to publish all 23 pages and the navigation together. Optional fields can stay blank.</p>
     <div className="mb-6 flex gap-2" role="tablist" aria-label="Service page editor">
       {(['edit', 'preview'] as const).map(t => <button key={t} type="button" role="tab" aria-selected={tab === t}
         className={tab === t ? 'cms-btn-primary' : 'cms-btn'} onClick={() => setTab(t)}>{t === 'edit' ? 'Edit' : 'Preview'}</button>)}
@@ -58,9 +64,23 @@ export default function ServiceForm({ content, expectedUpdatedAt, state, action,
       <div><label htmlFor="seoTitle" className="cms-label">SEO title</label><input {...bind('seoTitle')} maxLength={300} className="cms-input" /></div>
       <div><label htmlFor="description" className="cms-label">Meta description</label><textarea {...bind('description')} maxLength={1000} rows={3} className="cms-input" /></div>
       <div><label htmlFor="keywords" className="cms-label">Keywords (optional, comma separated)</label><input id="keywords" value={keywords} onChange={e => setKeywords(e.target.value)} className="cms-input" /><p className="cms-hint">Describes this page in its WebPage structured data. These phrases are not visible in the page body.</p></div>
+      <section aria-label="Article settings" className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div><label htmlFor="author" className="cms-label">Author (optional)</label><input id="author" value={fields.author ?? ''} onChange={e => setFields(f => ({ ...f, author: e.target.value || null }))} className="cms-input" /></div>
+        <div><label htmlFor="sortOrder" className="cms-label">Sort order</label><input id="sortOrder" type="number" min={0} value={fields.sortOrder} onChange={e => setFields(f => ({ ...f, sortOrder: Number(e.target.value) }))} className="cms-input" /><p className="cms-hint">Orders cards within each group on the services index. Navigation keeps its fixed order.</p></div>
+        <div><label htmlFor="datePublished" className="cms-label">First published</label><input id="datePublished" type="date" value={fields.datePublished ?? ''} onChange={e => setFields(f => ({ ...f, datePublished: e.target.value || null }))} className="cms-input" /></div>
+        <div><label htmlFor="dateModified" className="cms-label">Last updated</label><input id="dateModified" type="date" value={fields.dateModified ?? ''} onChange={e => setFields(f => ({ ...f, dateModified: e.target.value || null }))} className="cms-input" /></div>
+      </section>
+      <section aria-labelledby="service-thumbnail-heading">
+        <h2 id="service-thumbnail-heading" className="cms-label mb-3">Thumbnail (optional)</h2>
+        <SingleImagePicker value={fields.thumbnail} ratio="4:3" onChange={thumbnail => { setFields(f => ({ ...f, thumbnail })); setEdited(true); }} onUploadStateChange={setThumbnailUploading} />
+      </section>
       <section aria-labelledby="service-content-heading" data-writing-path="blocks">
         <h2 id="service-content-heading" className="ui-panel-title text-ui-ink mb-4">Page content</h2>
-        <BlockEditor blocks={blocks} onUploadStateChange={setUploading} onChange={next => { setBlocks(next); setEdited(true); }} />
+        <BlockEditor blocks={blocks} onUploadStateChange={setBlocksUploading} onChange={next => { setBlocks(next); setEdited(true); }} />
+      </section>
+      <section aria-labelledby="service-related-heading">
+        <h2 id="service-related-heading" className="cms-label mb-3">Related blogs (optional)</h2>
+        <RelatedPicker value={fields.related} options={relatedOptions} onChange={related => { setFields(f => ({ ...f, related })); setEdited(true); }} />
       </section>
       <section aria-labelledby="service-faq-heading" data-writing-path="faqs">
         <h2 id="service-faq-heading" className="ui-panel-title text-ui-ink mb-4">Frequently asked questions (optional)</h2>
@@ -91,5 +111,6 @@ export default function ServiceForm({ content, expectedUpdatedAt, state, action,
         </div>
       </div>
     </div>
+    </fieldset>
   </form>;
 }

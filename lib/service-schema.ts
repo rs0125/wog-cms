@@ -1,15 +1,10 @@
 import { z } from 'zod';
 import { blogSchema, blogBlockSchema, tableRowsMatchHeaders } from './blog-schema';
+import { SERVICE_PAGES, SERVICE_SLUGS, type ServiceSlug } from './service-catalog';
 
-export const SERVICE_PAGES = {
-  'warehouse-search': 'Warehouse Search',
-  'build-to-suit': 'Build-To-Suit',
-  'lease-negotiation': 'Lease Negotiation',
-  'compliance-procurement': 'Compliance Procurement',
-} as const;
-export type ServiceSlug = keyof typeof SERVICE_PAGES;
+export { SERVICE_PAGES, SERVICE_SLUGS, SERVICE_GROUPS, type ServiceSlug } from './service-catalog';
 export const isServiceSlug = (slug: string): slug is ServiceSlug => Object.hasOwn(SERVICE_PAGES, slug);
-const slugSchema = z.enum(['warehouse-search', 'build-to-suit', 'lease-negotiation', 'compliance-procurement']);
+const slugSchema = z.enum(SERVICE_SLUGS);
 
 // Drafts may be unfinished, including a newly added empty block. Published
 // revisions use the same complete block validation as blogs below.
@@ -33,9 +28,17 @@ export const serviceDraftSchema = z.object({
   seoTitle: z.string().max(300),
   description: z.string().max(1000),
   summary: text,
-  keywords: z.array(z.string().max(300)).max(100),
+  keywords: z.array(z.string().max(300)).max(100).default([]),
   blocks: z.array(draftBlockSchema).max(300),
-  faqs: z.array(z.object({ q: text, a: text })).max(100),
+  faqs: z.array(z.object({ q: text, a: text })).max(100).default([]),
+  // Share blog editorial fields and validation. Defaults keep previously saved
+  // service revisions editable; publishing still uses the service workflow.
+  author: blogSchema.shape.author.default(null),
+  thumbnail: blogSchema.shape.thumbnail,
+  related: blogSchema.shape.related.default([]),
+  datePublished: blogSchema.shape.datePublished.default(null),
+  dateModified: blogSchema.shape.dateModified.nullable().default(null),
+  sortOrder: blogSchema.shape.sortOrder.default(0),
 });
 
 export type ServiceContent = z.infer<typeof serviceDraftSchema>;
@@ -46,6 +49,12 @@ export const hasServiceWriting = (blocks: ServiceContent['blocks']) => blocks.so
 );
 
 const completeServiceSchema = serviceDraftSchema.extend({
+  author: serviceDraftSchema.shape.author.removeDefault(),
+  thumbnail: serviceDraftSchema.shape.thumbnail.removeDefault(),
+  related: serviceDraftSchema.shape.related.removeDefault(),
+  datePublished: serviceDraftSchema.shape.datePublished.removeDefault(),
+  dateModified: serviceDraftSchema.shape.dateModified.removeDefault(),
+  sortOrder: serviceDraftSchema.shape.sortOrder.removeDefault(),
   title: z.string().trim().min(1, 'Add a page heading.').max(300),
   seoTitle: z.string().trim().min(1, 'Add an SEO title.').max(300),
   description: z.string().trim().min(1, 'Add a meta description.').max(1000),
@@ -66,4 +75,6 @@ export const servicePublishSchema = serviceDraftSchema.pipe(completeServiceSchem
 export const emptyService = (slug: ServiceSlug): ServiceContent => ({
   slug, title: SERVICE_PAGES[slug], seoTitle: `${SERVICE_PAGES[slug]} | WareOnGo`,
   description: '', summary: '', keywords: [], blocks: [], faqs: [],
+  author: null, thumbnail: null, related: [], datePublished: null,
+  dateModified: new Date().toISOString().slice(0, 10), sortOrder: 0,
 });

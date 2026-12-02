@@ -12,7 +12,10 @@ export default async function EditServicePage({ params, searchParams }: {
 }) {
   const { slug } = await params;
   if (!isServiceSlug(slug)) notFound();
-  const row = await prisma.servicePage.findUnique({ where: { slug } });
+  const [row, relatedOptions] = await Promise.all([
+    prisma.servicePage.findUnique({ where: { slug } }),
+    prisma.blog.findMany({ select: { slug: true, title: true }, orderBy: { title: 'asc' } }),
+  ]);
   const content = row ? serviceDraftSchema.parse(row.draftContent) : emptyService(slug);
   if (content.slug !== slug) throw new Error('Service content does not match its URL.');
   const { saved } = await searchParams;
@@ -23,9 +26,9 @@ export default async function EditServicePage({ params, searchParams }: {
     <p className="text-sm text-wareongo-slate">wareongo.com/services/{slug}</p>
     {saved && <p role="status" className="cms-card my-5 text-sm text-wareongo-green">{saved === 'publish'
       ? 'Saved for the next build. Deploy now or wait for the nightly build.'
-      : saved === 'unpublish' ? 'This page and its footer link will be removed on the next build. Your draft is kept.'
+      : saved === 'unpublish' ? 'This page will be removed and the Services navigation hidden on the next build. Your draft is kept.'
         : 'Draft saved privately. Website builds only use content saved for the next build.'}</p>}
     <ServiceForm key={row?.updatedAt.toISOString() ?? 'new'} content={content} expectedUpdatedAt={row?.updatedAt.toISOString() ?? 'new'}
-      state={state} action={saveServicePage} deployable={isDeployConfigured()} />
+      state={state} action={saveServicePage} deployable={isDeployConfigured()} relatedOptions={relatedOptions} />
   </main>;
 }

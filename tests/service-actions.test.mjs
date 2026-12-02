@@ -12,10 +12,11 @@ const { Prisma } = require('@prisma/client');
 const stamp = '2026-09-13T00:00:00.000Z';
 const content = { slug: 'warehouse-search', title: 'Warehouse Search', seoTitle: 'Search | WareOnGo',
   description: 'Find warehouse space.', summary: 'We help you find a warehouse.', keywords: [],
-  blocks: [{ kind: 'p', text: 'Service copy written in the CMS.' }], faqs: [] };
+  blocks: [{ kind: 'p', text: 'Service copy written in the CMS.' }], faqs: [],
+  author: null, thumbnail: null, related: [], datePublished: null, dateModified: null, sortOrder: 0 };
 
-function harness({ denied = false, count = 1, failure } = {}) {
-  const writes = [];
+function harness({ denied = false, count = 1, failure, missingRelated = false } = {}) {
+  const writes = [], revalidated = [];
   const modules = {};
   function load(file) {
     if (modules[file]) return modules[file];
@@ -27,8 +28,9 @@ function harness({ denied = false, count = 1, failure } = {}) {
       require(id) {
         if (['zod', '@prisma/client'].includes(id)) return require(id);
         if (id === 'next/navigation') return { redirect: location => { throw Object.assign(new Error('redirect'), { location }); } };
+        if (id === 'next/cache') return { revalidatePath: path => revalidated.push(path) };
         if (id === '@/lib/auth') return { requireUser: async () => { if (denied) throw new Error('unauthenticated'); } };
-        if (id === '@/lib/prisma') return { prisma: { servicePage: Object.fromEntries(['create', 'updateMany'].map(method => [method, async query => {
+        if (id === '@/lib/prisma') return { prisma: { blog: { findMany: async () => missingRelated ? [] : [{ slug: 'blog' }] }, servicePage: Object.fromEntries(['create', 'updateMany'].map(method => [method, async query => {
           writes.push({ method, ...query }); if (failure) throw failure; return { count };
         }])) } };
         if (id.startsWith('@/')) return load(`${id.slice(2)}.ts`);
@@ -38,7 +40,8 @@ function harness({ denied = false, count = 1, failure } = {}) {
     }, { filename: file });
     modules[file] = exports; return exports;
   }
-  return { writes, save: load('app/(authed)/services/actions.ts').saveServicePage, state: load('lib/service-staging.ts').serviceStateOf };
+  return { writes, revalidated, save: load('app/(authed)/services/actions.ts').saveServicePage, state: load('lib/service-staging.ts').serviceStateOf,
+    schema: load('lib/service-schema.ts') };
 }
 function form(overrides = {}, page = content) {
   const data = new FormData();
@@ -55,15 +58,39 @@ test('an unfinished first draft can be saved without publishing a page', async (
   const h = harness();
   await assert.rejects(h.save(undefined, form({ expectedUpdatedAt: 'new' }, { ...content, description: '', summary: '', blocks: [{ kind: 'p', text: '' }] })), saved('draft'));
   assert.equal(h.writes[0].method, 'create'); assert.equal(h.writes[0].data.publishedContent, undefined);
+  assert.deepEqual(h.revalidated, ['/services', '/services/warehouse-search']);
 });
 test('private edits to a published page do not change its approved revision', async () => {
   const h = harness(); await assert.rejects(h.save(undefined, form()), saved('draft'));
   assert.equal(h.writes[0].data.publishedContent, undefined);
   assert.equal(h.writes[0].where.updatedAt.toISOString(), stamp);
 });
-test('publishing saves only service fields in the approved revision', async () => {
-  const h = harness(); await assert.rejects(h.save(undefined, form({ intent: 'publish' }, { ...content, author: 'Private byline', dateModified: '2026-09-13', related: ['blog'] })), saved('publish'));
-  assert.equal(JSON.stringify(h.writes[0].data.publishedContent), JSON.stringify(content));
+test('publishing preserves the shared blog fields but strips unknown fields', async () => {
+  const article = { ...content, author: 'WareOnGo Team', dateModified: '2026-12-02', related: ['blog'],
+    thumbnail: { url: 'https://example.com/warehouse.webp', alt: 'Warehouse', width: 1200, height: 900 } };
+  const h = harness(); await assert.rejects(h.save(undefined, form({ intent: 'publish' }, { ...article, privateField: 'secret' })), saved('publish'));
+  assert.equal(JSON.stringify(h.writes[0].data.publishedContent), JSON.stringify(article));
+});
+test('all 23 menu slots have private empty drafts and support publication', async () => {
+  const h = harness();
+  const { SERVICE_SLUGS, SERVICE_GROUPS, emptyService, servicePublishSchema } = h.schema;
+  assert.equal(SERVICE_SLUGS.length, 23);
+  assert.deepEqual(Array.from(SERVICE_GROUPS, group => group.slugs.length), [5, 9, 9]);
+  assert.equal(new Set(SERVICE_GROUPS.flatMap(group => group.slugs)).size, 23);
+  for (const slug of SERVICE_SLUGS) {
+    assert.equal(servicePublishSchema.safeParse(emptyService(slug)).success, false);
+    await assert.rejects(h.save(undefined, form({ intent: 'publish', expectedUpdatedAt: 'new' }, { ...content, slug })),
+      error => error.location === `/services/${slug}?saved=publish`);
+  }
+  assert.equal(h.writes.length, 23);
+});
+test('missing related blogs cannot be saved, and legacy content receives blog defaults', async () => {
+  const h = harness({ missingRelated: true });
+  const result = await h.save(undefined, form({ intent: 'publish' }, { ...content, related: ['missing'] }));
+  assert.equal(result.ok, false);
+  assert.equal(h.writes.length, 0);
+  const { author, thumbnail, related, datePublished, dateModified, sortOrder, ...legacy } = content;
+  assert.equal(JSON.stringify(h.schema.serviceDraftSchema.parse(legacy)), JSON.stringify(content));
 });
 for (const [label, extra] of [
   ['oversized paragraph', { blocks: [{ kind: 'p', text: 'x'.repeat(20001) }] }],

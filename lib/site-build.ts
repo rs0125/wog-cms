@@ -144,7 +144,7 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
         },
       }),
       prisma.legalPage.findMany({ select: { slug: true, publishedContent: true } }),
-      prisma.servicePage.findMany({ select: { slug: true, publishedContent: true } }),
+      prisma.servicePage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
       prisma.adPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
       prisma.micromarketAdPage.findMany({ select: { citySlug: true, slug: true, publishedContent: true, updatedAt: true } }),
       prisma.careersPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
@@ -169,9 +169,10 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
         where: { slug: p.slug, updatedAt: p.updatedAt },
         data: { deployedContent: p.publishedContent as Prisma.InputJsonValue, deployedAt: now, updatedAt: p.updatedAt },
       })),
-      ...servicePages.map(p => prisma.servicePage.update({
-        where: { slug: p.slug },
-        data: { deployedContent: p.publishedContent === null ? Prisma.DbNull : p.publishedContent as Prisma.InputJsonValue, deployedAt: now },
+      ...servicePages.map(p => prisma.servicePage.updateMany({
+        where: { slug: p.slug, updatedAt: p.updatedAt },
+        data: { deployedContent: p.publishedContent === null ? Prisma.DbNull : p.publishedContent as Prisma.InputJsonValue,
+          deployedAt: now, updatedAt: p.updatedAt },
       })),
       ...legalPages.map(p => prisma.legalPage.update({
         where: { slug: p.slug },

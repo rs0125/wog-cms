@@ -15,7 +15,7 @@ const AD_REVISION = '2026-09-27T00:00:00.000Z';
 // Run the actual route, service and action with isolated env, fetch and Prisma.
 // No .env is loaded and every unexpected dependency fails closed.
 function harness(options = {}) {
-  const calls = { fetch: [], updates: [], adPageReads: [], transactions: 0, sessions: 0, logs: [] };
+  const calls = { fetch: [], updates: [], adPageReads: [], serviceReads: [], transactions: 0, sessions: 0, logs: [] };
   const table = (name) => ({
     findMany: async () => {
       if (options.snapshotFailure) throw new Error('snapshot unavailable');
@@ -34,11 +34,11 @@ function harness(options = {}) {
         update: args => { calls.updates.push(args); return args; },
       },
       servicePage: {
-        findMany: async () => [
-          { slug: 'warehouse-search', publishedContent: { title: 'Approved service' }, draftContent: { title: 'Private draft' } },
-          { slug: 'build-to-suit', publishedContent: null, draftContent: { title: 'Private draft' } },
-        ],
-        update: args => { calls.updates.push(args); return args; },
+        findMany: async args => { calls.serviceReads.push(args); return [
+          { slug: 'warehouse-search', publishedContent: { title: 'Approved service' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) },
+          { slug: 'build-to-suit', publishedContent: null, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) },
+        ]; },
+        updateMany: args => { calls.updates.push(args); return args; },
       },
       adPage: {
         findMany: async args => { calls.adPageReads.push(args); return [{ slug: 'bangalore', publishedContent: { title: 'Approved ad page' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) }]; },
@@ -183,6 +183,17 @@ test('ad-page build bookkeeping preserves the editor revision and checks for con
   assert.equal(update.where.updatedAt.toISOString(), AD_REVISION);
   assert.equal(update.data.updatedAt.toISOString(), AD_REVISION);
   assert.ok(update.data.deployedAt instanceof Date || Number.isFinite(Date.parse(update.data.deployedAt)));
+});
+
+test('service build snapshots preserve reviewed revisions and skip concurrently edited pages', async () => {
+  const h = harness();
+  assert.equal((await h.post()).status, 202);
+  assert.equal(h.calls.serviceReads[0].select.updatedAt, true);
+  for (const slug of ['warehouse-search', 'build-to-suit']) {
+    const update = h.calls.updates.find(item => item.where.slug === slug);
+    assert.equal(update.where.updatedAt.toISOString(), AD_REVISION);
+    assert.equal(update.data.updatedAt.toISOString(), AD_REVISION);
+  }
 });
 
 for (const [upstreamStatus, expectedStatus] of [[429, 429], [500, 502], [403, 502]]) {

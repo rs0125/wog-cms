@@ -185,6 +185,8 @@ export function contentFields(type: PageType, value: Content): Content {
 export function readStoredContent(target: Target, value: Content): Content {
   const current = target.page_type === 'ad' && Object.keys(value).length
     ? readAdPage({ ...value, slug: target.slug }, true)
+    : target.page_type === 'service' && Object.keys(value).length
+      ? serviceDraftSchema.parse({ ...value, slug: target.slug })
     : value;
   return contentFields(target.page_type, current);
 }

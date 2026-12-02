@@ -108,6 +108,14 @@ test('one-step undo preserves subsequent human edits and restores original blank
   assert.equal(undone.title, 'Human revision'); assert.equal(undone.summary, ''); assert.equal(undone.author, null);
   assert.deepEqual(w.writingChanges('blog', applied, { title: 'AI title', summary: 'AI summary' }), []);
 });
+test('copy imports preserve separately managed micromarket access content', () => {
+  const access = { accessHeading: 'Access', accessProse: 'Editor copy', accessCaption: 'Source note',
+    accessRows: [{ road: 'Warehouse Road', distance: '2 km' }] };
+  const current = { ...access, h1: '' };
+  const updated = w.applyWritingChanges(current, w.writingChanges('micromarket', current, { h1: 'New heading' }));
+  assert.equal(updated.h1, 'New heading');
+  for (const key of Object.keys(access)) assert.deepEqual(updated[key], access[key]);
+});
 test('media cannot be added, removed or rewritten via copy imports', () => {
   const images = { kind: 'images', images: [{ url: 'https://example.com/photo.webp', alt: 'Warehouse', width: 100, height: 100 }], caption: '' };
   assert.ok(w.protectedWritingIssues('blog', blank, { ...blank, blocks: [images] }).length);
@@ -194,7 +202,7 @@ function nativeHarness(row = null, count = 1) {
     './micromarkets-api': markets, '@/lib/micromarkets-api': markets,
     '@/lib/auth': { requireUser: async () => { authentications++; } },
     'next/navigation': { redirect: path => { throw Object.assign(new Error('redirect'), { path }); } },
-    'next/cache': { refresh() {} },
+    'next/cache': { refresh() {}, revalidatePath() {} },
   }) };
 }
 function nativeForm(page, content, stamp = 'new') {

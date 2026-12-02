@@ -21,8 +21,12 @@ const cases = {
     managed: [...managedOverview, 'kind', 'citiesHeading', 'stateCities'] },
   state: { source: location.locationSchema.in, fields: [...overview, 'citiesHeading', 'complianceHeading', 'complianceProse'],
     managed: [...managedOverview, 'kind', 'corridorHeading', 'corridorProse', 'stateCities'] },
-  micromarket: { source: micromarket.micromarketSchema, fields: overview, managed: [...managedOverview, 'citySlug'] },
-  service: { source: service.serviceDraftSchema, fields: ['title', 'seoTitle', 'description', 'summary', 'keywords', 'blocks', 'faqs'], managed: ['slug'] },
+  // Access content uses the dedicated editor/import workflow. Copy templates
+  // must preserve these newer native fields rather than silently resetting them.
+  micromarket: { source: micromarket.micromarketSchema, fields: overview,
+    managed: [...managedOverview, 'citySlug', 'accessHeading', 'accessProse', 'accessRows', 'accessCaption'] },
+  service: { source: service.serviceDraftSchema, fields: ['title', 'seoTitle', 'description', 'summary', 'author', 'keywords', 'blocks', 'faqs'],
+    managed: ['slug', 'thumbnail', 'related', 'datePublished', 'dateModified', 'sortOrder'] },
   legal: { source: legal.legalContentSchema, fields: ['title', 'seoTitle', 'description', 'blocks', 'notice'], managed: ['slug', 'effectiveDate', 'updated'] },
   ad: { fields: ['copy', 'benefits', 'services', 'audiences', 'areaGroups', 'rentGuide', 'faqs'], managed: ['version', 'slug', 'name', 'images'] },
 };
