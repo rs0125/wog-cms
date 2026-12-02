@@ -39,7 +39,7 @@ export interface Peer {
 export interface DerivedStats {
   /** Everything in scope, land and build-to-suit included. */
   listings: number;
-  /** Built stock only — what every figure below is computed from. */
+  /** Built stock not known to rent under ₹70,000 a month — what every figure below is computed from. */
   measured: number;
   rent: Spread | null;
   size: Spread | null;

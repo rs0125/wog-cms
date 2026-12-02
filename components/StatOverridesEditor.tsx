@@ -191,12 +191,12 @@ export default function StatOverridesEditor({
             </p>
             {computed && (
               <p className="mt-2 text-xs text-wareongo-slate">
-                Computed from <strong>{computed.measured}</strong> built{' '}
+                Computed from <strong>{computed.measured}</strong>{' '}
                 {computed.measured === 1 ? 'unit' : 'units'}
                 {computed.listings > computed.measured && (
                   <>
                     {' '}
-                    ({computed.listings - computed.measured} land or build-to-suit listing
+                    ({computed.listings - computed.measured} land, build-to-suit or under ₹70,000/month listing
                     {computed.listings - computed.measured === 1 ? '' : 's'} excluded)
                   </>
                 )}
