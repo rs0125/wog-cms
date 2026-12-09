@@ -46,7 +46,7 @@ export default function MicromarketAdForm({ content, expectedUpdatedAt, state, a
   const changeSections = (value: NonNullable<typeof sections>) => change('rentGuide', { ...fields.rentGuide, sections: value });
   const copyFields = (section: string) => MICROMARKET_AD_COPY_FIELDS.filter(field => field.section === section).map(field => {
     const key = field.key as keyof MicromarketAdContent['copy'];
-    return <Field key={key} id={'copy-' + key} label={field.label} value={fields.copy[key]} limit={field.limit} multiline={field.multiline}
+    return <Field key={key} id={'copy-' + key} label={field.label} value={fields.copy[key] ?? ''} limit={field.limit} multiline={field.multiline}
       onChange={value => change('copy', { ...fields.copy, [key]: value })} />;
   });
   return <form action={formAction} aria-busy={pending} className="mt-6 pb-48" onSubmit={event => {
@@ -61,7 +61,7 @@ export default function MicromarketAdForm({ content, expectedUpdatedAt, state, a
     <input type="hidden" name="expectedUpdatedAt" value={expectedUpdatedAt} />
     <input type="hidden" name="content" value={serialized} />
     <p className="mb-3 text-sm leading-relaxed text-wareongo-slate">Edit only the local headings, area guide, rent explanation and FAQs for {content.name}. The Bangalore template supplies the shared sections, forms, footer and desktop/mobile layout. Warehouse counts and rent ranges come from current inventory.</p>
-    <p className="cms-hint mb-5">Use {'{listings}'} and {'{rentRange}'} for live figures and **text** for emphasis. The main heading automatically ends with “in {adPagePlace(content)}”. Complete every field before saving for the next build; map-card bylines are optional.</p>
+    <p className="cms-hint mb-5">Use {'{listings}'} and {'{rentRange}'} for live figures and **text** for emphasis. The main heading automatically ends with “in {adPagePlace(content)}”. Complete the required fields before saving for the next build; intro text and map-card bylines are optional.</p>
     <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Micromarket ad editor">
       {(['edit', 'preview'] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? 'cms-btn-primary' : 'cms-btn'} onClick={() => setTab(value)}>{value === 'edit' ? 'Edit local copy' : 'Preview'}</button>)}
     </div>

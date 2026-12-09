@@ -9,6 +9,8 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 const root = path.resolve(import.meta.dirname, '../..');
+const handover = process.argv.includes('--ad-handover');
+const handoverChecks = handover ? await import('./lib/check-ad-handover.mjs') : null;
 const work = await fs.mkdtemp('/tmp/wareongo-cms-preview-e2e-');
 const cms = path.join(work, 'cms'), site = path.join(work, 'site');
 async function freePort() {
@@ -71,6 +73,7 @@ const localAds = { 'ad-micromarket': localAd };
 for (const [kind, slug] of [['ad-new-market','hoskote'], ['ad-nelamangala','nelamangala'], ['ad-south','electronic-city-jigani-bommasandra'], ['ad-hosur','hosur'], ['ad-hyderabad','hyderabad'], ['ad-sheds','sheds']]) {
   localAds[kind] = JSON.parse(await fs.readFile(path.join(root, 'wareongo-cms/content/micromarket-ad-pages', slug + '.json'), 'utf8'));
 }
+const handoverFixture = handover ? await handoverChecks.prepare({ root, ad, localAds }) : null;
 const blog = { ...fixtures.blog.content, slug: 'preview-blog', title: 'Preview blog — title', seoTitle: 'Preview blog', status: 'PUBLISHED', related: ['preview-related'] };
 const related = { ...blog, slug: 'preview-related', title: 'Related article title', related: [] };
 const indexEntries = [blog, related].map((entry, i) => ({ id: i + 1, slug: entry.slug, title: entry.title, description: entry.description, updated: entry.dateModified, thumbnail: entry.thumbnail ?? null, sortOrder: i * 10 }));
@@ -145,10 +148,11 @@ const routes = (await fs.readFile(routesFile, 'utf8')).replace('export const rou
 await write(routesFile, routes + `\nexport const routes: RouteRecord[] = allRoutes.map(root => ({ ...root, children: root.children?.map(wrapper => ({ ...wrapper, children: wrapper.children?.filter(route => ${JSON.stringify(allowed)}.includes(route.path ?? '')) })) }));\n`);
 const configFile = path.join(site, 'vite.config.ts');
 await write(configFile, (await fs.readFile(configFile, 'utf8')).replace('plugins: [react()', `plugins: [react(), { name: 'test-clean-urls', configurePreviewServer(server) { server.middlewares.use((req, _res, next) => { const [pathname,query] = (req.url || '').split('?'); if (!pathname.includes('.') && !pathname.endsWith('/')) req.url = pathname + '/' + (query ? '?' + query : ''); next(); }); } }`));
-const api = http.createServer((request, response) => {
+const api = http.createServer(async (request, response) => {
   response.setHeader('Content-Type', 'application/json'); response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('X-Wareongo-Cache', 'bypass'); response.setHeader('X-Wareongo-Listing-Filters', '3');
   const url = new URL(request.url, 'http://localhost'), { pathname } = url;
+  if (handoverFixture && await handoverFixture.serve(request, response, pathname)) return;
   const key = value => value?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const inventory = rows.filter(row => (!url.searchParams.has('maxId') || row.id <= Number(url.searchParams.get('maxId')))
     && (!url.searchParams.has('city') || key(row.city) === key(url.searchParams.get('city')))
@@ -162,7 +166,7 @@ const api = http.createServer((request, response) => {
 });
 api.listen(0, '127.0.0.1'); await once(api, 'listening');
 const apiOrigin = `http://127.0.0.1:${api.address().port}`;
-const env = { ...process.env, NODE_ENV: 'production', DATABASE_URL: 'postgresql://test:test@127.0.0.1:9/unavailable', SESSION_SECRET: 'isolated-preview-test-secret-over-32-characters', CMS_ALLOWED_EMAILS: 'reviewer@example.test', WEBSITE_DEPLOY_HOOK_URL: '', WEBSITE_PREVIEW_ORIGIN: siteOrigin, NEXT_TELEMETRY_DISABLED: '1', VITE_API_BASE_URL: apiOrigin };
+const env = { ...process.env, NODE_ENV: 'production', DATABASE_URL: handoverFixture?.url ?? 'postgresql://test:test@127.0.0.1:9/unavailable', SESSION_SECRET: 'isolated-preview-test-secret-over-32-characters', CMS_ALLOWED_EMAILS: 'reviewer@example.test', WEBSITE_DEPLOY_HOOK_URL: '', WEBSITE_PREVIEW_ORIGIN: siteOrigin, NEXT_TELEMETRY_DISABLED: '1', VITE_API_BASE_URL: apiOrigin, WAREONGO_API_BASE: apiOrigin };
 const log = await fs.open(path.join(work, 'build.log'), 'w'); const children = [];
 const stop = () => { children.forEach(child => child.kill()); api.close(); };
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { stop(); process.exit(0); });
@@ -186,8 +190,9 @@ for (const origin of [cmsOrigin, siteOrigin]) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
 }
-await checkPreviews({work,cmsOrigin,siteOrigin,addFreshInventory});
-} finally { stop(); await log.close(); }
+if (handover) await handoverChecks.check({ root, work, cmsOrigin, siteOrigin, site, apiOrigin, fixture: handoverFixture, rows, refreshInventory, rebuild: async () => { await run(['scripts/generate-ad-pages.mjs'], site); await run(['scripts/generate-micromarket-ad-pages.mjs'], site); await run([path.join(site, 'node_modules/vite-react-ssg/bin/vite-react-ssg.js'), 'build'], site); await run(['scripts/stabilize-loader-data.mjs'], site); } });
+else await checkPreviews({work,cmsOrigin,siteOrigin,addFreshInventory});
+} finally { stop(); await handoverFixture?.close(); await log.close(); }
 
 async function checkPreviews(state) {
 const { chromium, expect } = createRequire(path.join(root, 'wareongo-evals/package.json'))('@playwright/test');

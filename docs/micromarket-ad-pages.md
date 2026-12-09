@@ -3,6 +3,16 @@
 Open **Ad pages → Micromarket ad pages**. Peenya is seeded from the approved
 `/bangalore/peenya` page. It uses the Bangalore components and responsive layout.
 
+All existing city and micromarket campaigns also appear directly under **Ad pages**,
+alongside Bangalore. This list reads the existing records; it does not import,
+republish or replace their copy. H1, optional intro text and local FAQs are editable
+on every campaign. An empty intro adds no text to the live page. `copy.introText`
+is optional for older records and independent of Bangalore's intro.
+
+Deploy the compatible backend content readers first, then the website renderer,
+then the CMS editor before publishing intro text. No SQL migration is required.
+Listing counts remain inventory-derived; `{listings}` inserts the current count.
+
 To add a page:
 
 1. Choose **New micromarket ad page** and select a Bangalore inventory market, the southern group, Bangalore industrial sheds, Hosur or Hyderabad.

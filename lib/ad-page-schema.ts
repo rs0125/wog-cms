@@ -1,7 +1,7 @@
 import type initialContent from '@/content/ad-pages/bangalore.json';
 import { parseAdPage } from './ad-page-content.mjs';
 
-export type AdPageContent = typeof initialContent;
+export type AdPageContent = Omit<typeof initialContent, 'copy'> & { copy: typeof initialContent.copy & { introText?: string } };
 export type AdPageCopyKey = keyof AdPageContent['copy'];
 export type AdPageImageKey = keyof AdPageContent['images'];
 export const AD_PAGES = { bangalore: 'Bangalore' } as const;
@@ -19,6 +19,7 @@ export const AD_COPY_GROUPS: { id: string; title: string; hint?: string; fields:
   ] },
   { id: 'hero', title: 'Hero', fields: [
     { key: 'heroHeading', label: 'Heading' }, { key: 'heroAccent', label: 'Heading, coloured ending' },
+    { key: 'introText', label: 'Intro text (optional)', multiline: true },
   ] },
   { id: 'enquiry', title: 'Hero enquiry form', fields: [
     { key: 'enquiryHeading', label: 'Hero form heading' }, { key: 'enquiryDescription', label: 'Hero form description', multiline: true }, { key: 'enquirySubmit', label: 'Submit button' },

@@ -3,7 +3,8 @@ import { parseMicromarketAdPage, createMicromarketAdTemplate } from './micromark
 
 type SeedContent = typeof seed;
 /** A page may have a single area card (no whoItSuits) and a rent guide in titled sections. */
-export type MicromarketAdContent = Omit<SeedContent, 'area' | 'rentGuide'> & {
+export type MicromarketAdContent = Omit<SeedContent, 'area' | 'rentGuide' | 'copy'> & {
+  copy: SeedContent['copy'] & { introText?: string };
   area: { whereItIs: string; whoItSuits?: string };
   rentGuide: { intro: string; description?: string; sections?: { title: string; body: string }[] };
 };

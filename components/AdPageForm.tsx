@@ -83,7 +83,7 @@ export default function AdPageForm({ content, expectedUpdatedAt, state, action, 
         </summary>
         <div className="mt-5 space-y-5">
           {group.hint && <p className="cms-hint">{group.hint}</p>}
-          {group.fields.map(field => <Field key={field.key} id={`copy-${field.key}`} label={field.label} multiline={field.multiline} value={fields.copy[field.key]} onChange={value => change('copy', { ...fields.copy, [field.key]: value })} />)}
+          {group.fields.map(field => <Field key={field.key} id={`copy-${field.key}`} label={field.label} multiline={field.multiline} value={fields.copy[field.key] ?? ''} onChange={value => change('copy', { ...fields.copy, [field.key]: value })} />)}
           {group.id === 'settings' && <p className="text-xs text-wareongo-slate">This campaign page keeps its /bangalore URL and stays excluded from search indexing.</p>}
           {group.id === 'why' && fields.benefits.map((item, index) => <div key={item.id} className="cms-card space-y-3">
             <Field id={`benefit-${item.id}-title`} label={`Benefit ${index + 1}: desktop heading`} value={item.title} onChange={title => change('benefits', fields.benefits.map((value, i) => i === index ? { ...value, title } : value))} />

@@ -98,7 +98,9 @@ const schemas = {
   micromarket: overview.extend(accessFields),
   service: serviceDraftSchema.omit({ slug: true }).strict(),
   legal: z.object(legalContentSchema.shape).omit({ slug: true }).strict(),
-  ad: (inferred(adTemplate) as z.ZodObject).omit({ slug: true }),
+  ad: (inferred(adTemplate) as z.ZodObject).omit({ slug: true }).extend({
+    copy: (inferred(adTemplate.copy) as z.ZodObject).extend({ introText: z.string().max(20000).optional() }),
+  }),
 } satisfies Record<PageType, z.ZodType>;
 
 export function schemaFor(type: PageType) {

@@ -46,11 +46,12 @@ function adShape(example: unknown, path: string): z.ZodType {
     return AD_REQUIRED_LIST_PATHS.includes(path) ? array.min(1) : array;
   }
   const item = example as WritingValues;
-  return z.object(Object.fromEntries(Object.entries(item).map(([key, value]) => [key,
+  const shape = z.object(Object.fromEntries(Object.entries(item).map(([key, value]) => [key,
     (cardFields && key === 'id') || (path === 'areaGroups' && ['id', 'scope'].includes(key)) ? z.literal(value as string)
       : group === 'audiences' && item.id === '3pls' && key === 'secondaryCta' ? adRequiredText
         : adShape(value, `${path}.${key}`),
   ]))).strict();
+  return path === 'copy' ? shape.extend({ introText: z.string().max(AD_TEXT_LIMIT).optional() }) : shape;
 }
 const schemas = {
   blog: blogSchema.pick({ title: true, seoTitle: true, description: true, summary: true, author: true, keywords: true, blocks: true, faqs: true }),
