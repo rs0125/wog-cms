@@ -131,3 +131,13 @@ seeding and exercises real draft, create and approve actions.
 builds isolated fixture apps and checks local copy, desktop/mobile parity,
 all generated area/city routes, Hosur regional copy and map attribution, Hyderabad's single area card,
 sectioned rent guide and Telangana cards, the shed page's card titles, and absence of lead submissions.
+
+### JSON upload for local ad pages
+
+Every editor using the shared local-ad form (including Hosur, Hyderabad and Bangalore's shed/group pages) accepts its own current-copy or blank-template JSON download. Open **Writing template and schema**, download a file, fill its local copy, then use **Upload JSON** or **Paste JSON**. Review the before/after values and check each field to replace before applying. Unchecked fields and an omitted optional intro retain the current editor's copy.
+
+Imports use the same local-copy validator as saves, with a 64,000-byte limit for both files and pasted JSON. The page identity, marker slugs/order, area-card shape and rent-guide structure must match the open editor. Unknown fields, HTML and unsupported placeholders are rejected. Arrays of FAQs or titled rent sections are reviewed as a whole. Incomplete text may be saved privately as a draft; publishing still requires complete copy.
+
+Applying only updates the unsaved editor. **Undo last import** reverts its fields unless they were manually edited afterwards. **Save draft** and **Save for next build** retain their existing validation and revision-conflict checks. This change needs no backend or database migration.
+
+Validation: `npm run test:ad-pages` covers imports and real save actions. `CMS_TEST_DATABASE_URL=... npm run test:ad-json:browser` builds an isolated production CMS and tests uploads, drafts and publication in a disposable local database. The runner requires the sibling backend, website and evaluation dependencies, and only accepts a localhost `cms_micromarket_ad_test` database with user `cms_test`. It resets that test database's ad-page table and never loads a production `.env`.

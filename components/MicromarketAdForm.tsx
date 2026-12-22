@@ -7,6 +7,7 @@ import type { MicromarketAdContent } from '@/lib/micromarket-ad-schema';
 import type { SaveResult } from '@/lib/action-results';
 import DeployButton from './DeployButton';
 import AdPagePreview from './AdPagePreview';
+import AdCopyImport from './AdCopyImport';
 
 function Field({ id, label, value, onChange, limit, multiline = false }: {
   id: string; label: string; value: string; onChange: (value: string) => void; limit: number; multiline?: boolean;
@@ -66,13 +67,14 @@ export default function MicromarketAdForm({ content, expectedUpdatedAt, state, a
       {(['edit', 'preview'] as const).map(value => <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? 'cms-btn-primary' : 'cms-btn'} onClick={() => setTab(value)}>{value === 'edit' ? 'Edit local copy' : 'Preview'}</button>)}
     </div>
     <details className="cms-card mb-5"><summary className="cursor-pointer text-sm font-medium">Writing template and schema</summary>
-      <p className="cms-hint mt-3">Download the local-copy fields for this micromarket or the general schema for new campaigns. Apply finished copy in the fields below.</p>
+      <p className="cms-hint mt-3">Download this page’s current copy or blank template, edit the JSON, then upload it below. Keep its identity, map locations and section structure. The general schema describes the supported fields for new campaigns.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="cms-btn" onClick={() => download(fields, content.slug + '-ad-copy.json')}>Download current copy</button>
         <button type="button" className="cms-btn" onClick={() => download(createMicromarketAdTemplate(content), content.slug + '-ad-template.json')}>Download blank template</button>
         <a href="/api/ad-pages/micromarkets/schema" className="cms-btn" download>Download general schema</a>
       </div>
     </details>
+    <AdCopyImport content={fields} disabled={pending} onChange={next => { setFields(next); setEdited(true); setClientError(''); setTab('edit'); }} />
     <fieldset disabled={pending} aria-label="Local micromarket copy" className={tab === 'edit' ? 'min-w-0 space-y-4' : 'hidden'}>
       <section className="cms-card space-y-5"><h2 className="cms-title text-lg">Main heading</h2>{copyFields('hero')}</section>
       <details className="cms-card"><summary className="cms-title cursor-pointer text-lg">Section headings</summary><div className="mt-5 space-y-5">{copyFields('headings')}</div></details>
