@@ -10,7 +10,7 @@ import { createHmac } from 'node:crypto';
 import { createMicromarketAdTemplate } from '../lib/micromarket-ad-content.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-const { PrismaClient } = require('@prisma/client');
+const { PrismaClient, Prisma } = require('@prisma/client');
 const { chromium, expect } = createRequire(path.resolve(root, '../wareongo-evals/package.json'))('@playwright/test');
 const url = process.env.CMS_TEST_DATABASE_URL;
 assert.ok(url, 'Set CMS_TEST_DATABASE_URL to disposable local PostgreSQL.');
@@ -32,10 +32,12 @@ const log = await fs.open(path.join(work, 'build.log'), 'w');
 let browser;
 const start = args => { const child = spawn(process.execPath, args, { cwd: cms, env, stdio: ['ignore', log.fd, log.fd] }); children.push(child); return child; };
 try {
-  await db.$executeRawUnsafe('DROP TABLE IF EXISTS "MicromarketAdPage"');
   const backend = path.resolve(root, '../WareOnGo-Website-Backend');
-  for (const file of ['20261014_micromarket_ad_pages.sql', '20261014_area_ad_pages.sql', '20261022_hyderabad_sheds_ad_pages.sql']) {
-    execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'db', 'execute', '--file', 'scripts/sql/' + file, '--url', url], { cwd: backend, stdio: 'pipe' });
+  const [schema] = await db.$queryRaw`SELECT to_regclass('"MicromarketAdPage"')::text AS name`;
+  if (!schema.name) {
+    for (const file of ['20261014_micromarket_ad_pages.sql', '20261014_area_ad_pages.sql', '20261022_hyderabad_sheds_ad_pages.sql']) {
+      execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'db', 'execute', '--file', 'scripts/sql/' + file, '--url', url], { cwd: backend, stdio: 'pipe' });
+    }
   }
   const seeds = [];
   for (const file of await fs.readdir(path.join(root, 'content/micromarket-ad-pages'))) {
@@ -150,7 +152,9 @@ try {
   assert.equal((await read(seed)).draftContent.copy.heroHeading, newer.copy.heroHeading);
   results.push('Real save conflict retains imported edits and preserves the newer database revision');
   const fresh = createMicromarketAdTemplate({ citySlug: 'bengaluru', slug: 'json-test-area', name: 'JSON Test Area' });
-  await db.micromarketAdPage.create({ data: { citySlug: fresh.citySlug, slug: fresh.slug, name: fresh.name, draftContent: fresh } });
+  await db.micromarketAdPage.upsert({ where: { citySlug_slug: { citySlug: fresh.citySlug, slug: fresh.slug } },
+    create: { citySlug: fresh.citySlug, slug: fresh.slug, name: fresh.name, draftContent: fresh },
+    update: { draftContent: fresh, publishedContent: Prisma.DbNull, deployedContent: Prisma.DbNull } });
   await open(fresh);
   const completed = structuredClone(fresh); completed.area = { whereItIs: 'Local connections.', whoItSuits: 'Local businesses.' }; completed.rentGuide = { intro: 'Rents from {rentRange}.', description: 'Local rent explanation.' }; completed.faqs.forEach(faq => { faq.a = 'Local answer.'; });
   await upload(completed); for (const checkbox of await importer.getByRole('checkbox').all()) await checkbox.check(); await apply();

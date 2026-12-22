@@ -49,7 +49,7 @@ test('real import component: explicit selection, live comparison, apply, pending
 
 test('real import component: invalid uploads retain edits and never offer Apply', async () => {
   await mount();
-  for (const raw of ['{bad', ' '.repeat(64001), { ...original, name: 'Other page' }]) {
+  for (const raw of ['', '   ', '{bad', ' '.repeat(64001), { ...original, name: 'Other page' }]) {
     await upload(raw);
     assert.ok(document.querySelector('[role="alert"]'));
     assert.equal(button('Apply selected changes'), undefined);

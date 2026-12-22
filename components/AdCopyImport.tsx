@@ -35,7 +35,13 @@ export default function AdCopyImport({ content, disabled, onChange }: {
     if (input.size > MAX_MICROMARKET_AD_BYTES) { setError('Choose one page under 64 KB.'); return; }
     const version = readVersion.current;
     setReading(true);
-    try { const text = await input.text(); if (version === readVersion.current) setRaw(text); }
+    try {
+      const text = await input.text();
+      if (version === readVersion.current) {
+        if (!text.trim()) setError('This file is empty. Choose a completed page JSON file.');
+        else setRaw(text);
+      }
+    }
     catch { if (version === readVersion.current) setError('Could not read that file. Select it again or paste its JSON.'); }
     finally { if (version === readVersion.current) setReading(false); }
   }
