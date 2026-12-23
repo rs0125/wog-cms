@@ -15,8 +15,9 @@ export async function refreshWebsiteBuild(): Promise<boolean> {
       return false;
     }
     const ready = await res.json() as { status?: string; id?: string; expiresAt?: string };
-    return ready?.status === 'ready' && /^[a-f0-9-]{36}$/.test(ready.id ?? '')
-      && Date.parse(ready.expiresAt ?? '') > Date.now();
+    return ready?.status === 'ready' && typeof ready.id === 'string'
+      && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(ready.id)
+      && typeof ready.expiresAt === 'string' && Date.parse(ready.expiresAt) > Date.now();
   } catch {
     console.error('[website-build] refresh unavailable');
     return false;

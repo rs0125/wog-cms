@@ -140,7 +140,10 @@ For SQL builds, set `WEBSITE_BUILD_MODE=sql` and the dedicated
 waits up to 180 seconds for a ready generation on both scheduled and manual
 publications, including service publication. WebP compression proceeds
 independently. If the refresh fails, the CMS skips the deploy hook and
-deployment records. Check the backend alert and the CMS request status.
+deployment records. SQL mode reads the candidate revisions before requesting
+the refresh. Deployment badges advance only for unchanged revisions, so an
+edit made while the refresh is running stays staged. Check the backend
+alert and the CMS request status.
 Allow up to 240 seconds for the handler and server actions. For an existing
 job, update its HTTP timeout to 250000 ms when enabling SQL builds. Keep
 the same job name, 02:00 IST schedule, URL and Vault credential. To roll

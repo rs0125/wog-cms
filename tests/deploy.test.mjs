@@ -22,9 +22,9 @@ function harness(options = {}) {
   const table = (name) => ({
     findMany: async () => {
       if (options.snapshotFailure) throw new Error('snapshot unavailable');
-      return [{ id: name, title: `${name} content` }];
+      return [{ id: name, updatedAt: new Date(AD_REVISION), title: `${name} content` }];
     },
-    update: (args) => { calls.updates.push(args); return args; },
+    updateMany: (args) => { calls.updates.push(args); return args; },
   });
   const mocks = {
     '@prisma/client': { Prisma: { DbNull: null } },
@@ -33,8 +33,8 @@ function harness(options = {}) {
       micromarketPage: table('micromarket'),
       locationPage: table('location'),
       legalPage: {
-        findMany: async () => [{ slug: 'privacy-policy', publishedContent: { title: 'Approved policy' }, draftContent: { title: 'Private draft' } }],
-        update: args => { calls.updates.push(args); return args; },
+        findMany: async () => [{ slug: 'privacy-policy', updatedAt: new Date(AD_REVISION), publishedContent: { title: 'Approved policy' }, draftContent: { title: 'Private draft' } }],
+        updateMany: args => { calls.updates.push(args); return args; },
       },
       servicePage: {
         findMany: async args => { calls.serviceReads.push(args); return [
@@ -44,7 +44,7 @@ function harness(options = {}) {
         updateMany: args => { calls.updates.push(args); return args; },
       },
       adPage: {
-        findMany: async args => { calls.adPageReads.push(args); return [{ slug: 'bangalore', publishedContent: { title: 'Approved ad page' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(AD_REVISION) }]; },
+        findMany: async args => { calls.adPageReads.push(args); return [{ slug: 'bangalore', publishedContent: { title: options.adTitle ?? 'Approved ad page' }, draftContent: { title: 'Private draft' }, updatedAt: new Date(options.adRevision ?? AD_REVISION) }]; },
         updateMany: args => { calls.updates.push(args); return args; },
       },
       careersPage: {
@@ -265,14 +265,30 @@ test('manual Deploy preserves its success response and snapshots', async () => {
 });
 
 
+test('edits made during SQL refresh cannot be recorded as requested in this deployment', async () => {
+  const options = { mode: 'sql', refresh: () => {
+    options.adTitle = 'Edited after the backend read the ad';
+    options.adRevision = '2026-12-23T00:00:00.000Z';
+    return ready();
+  } };
+  const h = harness(options);
+  assert.equal((await h.post()).status, 202);
+  const write = h.calls.updates.find(item => item.where.slug === 'bangalore');
+  assert.equal(write.data.deployedContent.title, 'Approved ad page');
+  for (const update of h.calls.updates) {
+    assert.equal(update.where.updatedAt.toISOString(), AD_REVISION);
+    assert.equal(update.data.updatedAt.toISOString(), AD_REVISION);
+  }
+});
+
 test('SQL nightly waits for a ready generation while WebP compression proceeds independently', async () => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const h = harness({ mode: 'sql', refresh: () => gate });
   const pending = h.post();
-  await Promise.resolve();
-  assert.deepEqual(h.calls.fetch.map(([url]) => url), [REFRESH, BACKEND]);
-  const init = h.calls.fetch[0][1];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.calls.fetch.map(([url]) => url), [BACKEND, REFRESH]);
+  const init = h.calls.fetch[1][1];
   assert.equal(init.headers.Authorization, 'Bearer ' + REFRESH_TOKEN);
   assert.equal(init.redirect, 'error');
   assert.equal(init.method, 'POST');
@@ -281,8 +297,8 @@ test('SQL nightly waits for a ready generation while WebP compression proceeds i
   const response = await pending;
   assert.equal(response.status, 202);
   assert.equal(h.calls.transactions, 1);
-  assert.deepEqual(h.calls.fetch.map(([url]) => url), [REFRESH, BACKEND, HOOK]);
-  assert.ok(!JSON.stringify(h.calls.fetch.slice(1)).includes(REFRESH_TOKEN));
+  assert.deepEqual(h.calls.fetch.map(([url]) => url), [BACKEND, REFRESH, HOOK]);
+  assert.ok(!JSON.stringify(h.calls.fetch.filter(([url]) => url !== REFRESH)).includes(REFRESH_TOKEN));
   assert.ok(!(await response.text()).includes(REFRESH_TOKEN));
 });
 
@@ -291,6 +307,7 @@ test('failed or unconfirmed refresh prevents hook and CMS deployment records, in
     { mode: 'typo' }, { refreshToken: '' }, { backend: 'http://backend.example' },
     { refresh: () => new Response(REFRESH_TOKEN, { status: 503 }) },
     { refresh: () => Response.json({ status: 'ready' }) },
+    { refresh: () => Response.json({ status: 'ready', id: '-'.repeat(36), expiresAt: new Date(Date.now() + 60000).toISOString() }) },
     { refresh: () => Response.json({ status: 'ready', id: crypto.randomUUID(), expiresAt: new Date(0).toISOString() }) },
     { refresh: () => { throw new Error(REFRESH_TOKEN); } },
   ]) {

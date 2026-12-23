@@ -17,10 +17,18 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
   const hook = deployHookUrl();
   if (!hook.ok) return { ok: false, status: 503, error: hook.error };
 
-  // Manual CMS publishes also need the just-approved edits. Git-only builds
-  // can reuse the most recent daily snapshot without requesting a refresh.
-  if ((process.env.WEBSITE_BUILD_MODE ?? 'live') !== 'live' && !await refreshWebsiteBuild()) {
-    return { ok: false, status: 503, error: 'Website cache refresh failed. No build was requested.' };
+  // Freeze editor revisions before the backend starts reading. A later edit
+  // must stay staged, even if it arrives before the deploy hook acknowledges.
+  let beforeRefresh: Awaited<ReturnType<typeof deploymentRows>> | undefined;
+  if ((process.env.WEBSITE_BUILD_MODE ?? 'live') !== 'live') {
+    try {
+      beforeRefresh = await deploymentRows();
+    } catch {
+      return { ok: false, status: 503, error: 'Could not read CMS revisions. No build was requested.' };
+    }
+    if (!await refreshWebsiteBuild()) {
+      return { ok: false, status: 503, error: 'Website cache refresh failed. No build was requested.' };
+    }
   }
 
   // Step 1 — trigger the build.
@@ -64,99 +72,7 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
   // that would be a lie, and it would hide the real problem (badges stuck on
   // Staged because the snapshot never advanced).
   try {
-    // Each select lists only what its contentOf() reads. A bare findMany() would
-    // also pull every row's existing deployedContent — a second full copy of the
-    // content — purely to throw it away.
-    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages, careersPages] = await Promise.all([
-      prisma.blog.findMany({
-        select: {
-          id: true,
-          slug: true,
-          title: true,
-          seoTitle: true,
-          description: true,
-          summary: true,
-          keywords: true,
-          blocks: true,
-          faqs: true,
-          related: true,
-          author: true,
-          thumbnail: true,
-          datePublished: true,
-          dateModified: true,
-          sortOrder: true,
-          status: true,
-        },
-      }),
-      prisma.micromarketPage.findMany({
-        select: {
-          id: true,
-          citySlug: true,
-          slug: true,
-          name: true,
-          seoTitle: true,
-          metaDescription: true,
-          h1: true,
-          heroEyebrow: true,
-          heroProse: true,
-          heroImage: true,
-          marketHeading: true,
-          marketProse: true,
-          marketImage: true,
-          rentsHeading: true,
-          rentsProse: true,
-          specHeading: true,
-          specProse: true,
-          inventoryHeading: true,
-          faqs: true,
-          relatedBlogs: true,
-          statOverrides: true,
-          accessHeading: true,
-          accessProse: true,
-          accessRows: true,
-          accessCaption: true,
-          status: true,
-        },
-      }),
-      prisma.locationPage.findMany({
-        select: {
-          id: true,
-          kind: true,
-          slug: true,
-          name: true,
-          seoTitle: true,
-          metaDescription: true,
-          h1: true,
-          heroEyebrow: true,
-          heroProse: true,
-          heroImage: true,
-          marketHeading: true,
-          marketProse: true,
-          marketImage: true,
-          rentsHeading: true,
-          rentsProse: true,
-          specHeading: true,
-          specProse: true,
-          inventoryHeading: true,
-          corridorHeading: true,
-          corridorProse: true,
-          complianceHeading: true,
-          complianceProse: true,
-          citiesHeading: true,
-          stateCities: true,
-          faqs: true,
-          relatedBlogs: true,
-          statOverrides: true,
-          status: true,
-        },
-      }),
-      prisma.legalPage.findMany({ select: { slug: true, publishedContent: true } }),
-      prisma.servicePage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
-      prisma.adPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
-      prisma.micromarketAdPage.findMany({ select: { citySlug: true, slug: true, publishedContent: true, updatedAt: true } }),
-      prisma.careersPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
-    ]);
-
+    const [blogs, micromarkets, locations, legalPages, servicePages, adPages, micromarketAdPages, careersPages] = beforeRefresh ?? await deploymentRows();
     const now = new Date();
     // One transaction across all content tables: a half-recorded deploy would leave one
     // section's badges telling the truth and the other's lying.
@@ -181,34 +97,34 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
         data: { deployedContent: p.publishedContent === null ? Prisma.DbNull : p.publishedContent as Prisma.InputJsonValue,
           deployedAt: now, updatedAt: p.updatedAt },
       })),
-      ...legalPages.map(p => prisma.legalPage.update({
-        where: { slug: p.slug },
-        data: { deployedContent: p.publishedContent as Prisma.InputJsonValue, deployedAt: now },
+      ...legalPages.map(p => prisma.legalPage.updateMany({
+        where: { slug: p.slug, updatedAt: p.updatedAt },
+        data: { deployedContent: p.publishedContent as Prisma.InputJsonValue, deployedAt: now, updatedAt: p.updatedAt },
       })),
       ...blogs.map((g) =>
-        prisma.blog.update({
-          where: { id: g.id },
+        prisma.blog.updateMany({
+          where: { id: g.id, updatedAt: g.updatedAt },
           // Cast: contentOf() returns JSON-serialisable data by construction,
           // but the Json columns it copies are typed `unknown`, so Prisma can't
           // prove it.
-          data: { deployedContent: blogContentOf(g) as Prisma.InputJsonValue, deployedAt: now },
+          data: { deployedContent: blogContentOf(g) as Prisma.InputJsonValue, deployedAt: now, updatedAt: g.updatedAt },
         }),
       ),
       ...micromarkets.map((m) =>
-        prisma.micromarketPage.update({
-          where: { id: m.id },
+        prisma.micromarketPage.updateMany({
+          where: { id: m.id, updatedAt: m.updatedAt },
           data: {
             deployedContent: micromarketContentOf(m) as Prisma.InputJsonValue,
-            deployedAt: now,
+            deployedAt: now, updatedAt: m.updatedAt,
           },
         }),
       ),
       ...locations.map((m) =>
-        prisma.locationPage.update({
-          where: { id: m.id },
+        prisma.locationPage.updateMany({
+          where: { id: m.id, updatedAt: m.updatedAt },
           data: {
             deployedContent: locationContentOf(m) as Prisma.InputJsonValue,
-            deployedAt: now,
+            deployedAt: now, updatedAt: m.updatedAt,
           },
         }),
       ),
@@ -223,4 +139,102 @@ export async function requestSiteBuild(): Promise<SiteBuildResult> {
   }
 
   return { ok: true, jobId };
+}
+
+function deploymentRows() {
+  // Each select lists only what its contentOf() reads. A bare findMany() would
+  // also pull every row's existing deployedContent — a second full copy of the
+  // content — purely to throw it away.
+  return Promise.all([
+    prisma.blog.findMany({
+      select: {
+        id: true,
+        updatedAt: true,
+        slug: true,
+        title: true,
+        seoTitle: true,
+        description: true,
+        summary: true,
+        keywords: true,
+        blocks: true,
+        faqs: true,
+        related: true,
+        author: true,
+        thumbnail: true,
+        datePublished: true,
+        dateModified: true,
+        sortOrder: true,
+        status: true,
+      },
+    }),
+    prisma.micromarketPage.findMany({
+      select: {
+        id: true,
+        updatedAt: true,
+        citySlug: true,
+        slug: true,
+        name: true,
+        seoTitle: true,
+        metaDescription: true,
+        h1: true,
+        heroEyebrow: true,
+        heroProse: true,
+        heroImage: true,
+        marketHeading: true,
+        marketProse: true,
+        marketImage: true,
+        rentsHeading: true,
+        rentsProse: true,
+        specHeading: true,
+        specProse: true,
+        inventoryHeading: true,
+        faqs: true,
+        relatedBlogs: true,
+        statOverrides: true,
+        accessHeading: true,
+        accessProse: true,
+        accessRows: true,
+        accessCaption: true,
+        status: true,
+      },
+    }),
+    prisma.locationPage.findMany({
+      select: {
+        id: true,
+        updatedAt: true,
+        kind: true,
+        slug: true,
+        name: true,
+        seoTitle: true,
+        metaDescription: true,
+        h1: true,
+        heroEyebrow: true,
+        heroProse: true,
+        heroImage: true,
+        marketHeading: true,
+        marketProse: true,
+        marketImage: true,
+        rentsHeading: true,
+        rentsProse: true,
+        specHeading: true,
+        specProse: true,
+        inventoryHeading: true,
+        corridorHeading: true,
+        corridorProse: true,
+        complianceHeading: true,
+        complianceProse: true,
+        citiesHeading: true,
+        stateCities: true,
+        faqs: true,
+        relatedBlogs: true,
+        statOverrides: true,
+        status: true,
+      },
+    }),
+    prisma.legalPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
+    prisma.servicePage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
+    prisma.adPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
+    prisma.micromarketAdPage.findMany({ select: { citySlug: true, slug: true, publishedContent: true, updatedAt: true } }),
+    prisma.careersPage.findMany({ select: { slug: true, publishedContent: true, updatedAt: true } }),
+  ]);
 }
