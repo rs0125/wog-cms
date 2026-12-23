@@ -128,14 +128,25 @@ blog/micromarket snapshots as the CMS Deploy button. It uses
 is the credential, not a Google session or `SESSION_SECRET`. No new environment
 variable is required. The production CMS must have that same hook configured.
 
-For an existing nightly job, **leave Supabase unchanged**: its URL, bearer token,
-schedule and SQL all stay the same. Deploy `WareOnGo-Website-Backend` first, then
+In the default live mode, the existing Supabase job can stay unchanged.
+Deploy `WareOnGo-Website-Backend` first, then
 this CMS. Both services must have the same existing `R2_SECRET_ACCESS_KEY`.
 The CMS derives a dedicated compression bearer token from that key; it never
 sends the storage secret itself. `WAREONGO_API_BASE` optionally overrides the
 default backend URL, `https://wareongo-website-backend.onrender.com`.
 
-For a first-time schedule only, deploy both services, then run
+For SQL builds, set `WEBSITE_BUILD_MODE=sql` and the dedicated
+`WEBSITE_BUILD_REFRESH_TOKEN` shared with the website backend. The CMS
+waits up to 180 seconds for a ready generation on both scheduled and manual
+publications, including service publication. WebP compression proceeds
+independently. If the refresh fails, the CMS skips the deploy hook and
+deployment records. Check the backend alert and the CMS request status.
+Allow up to 240 seconds for the handler and server actions. For an existing
+job, update its HTTP timeout to 250000 ms when enabling SQL builds. Keep
+the same job name, 02:00 IST schedule, URL and Vault credential. To roll
+back, restore `WEBSITE_BUILD_MODE=live` in both the CMS and website.
+
+For a first-time schedule, deploy both services, then run
 [`scripts/schedule-nightly-build.sql`](scripts/schedule-nightly-build.sql) in the
 Supabase SQL editor, replacing its credential placeholder. The script stores
 the credential in Vault and schedules one daily POST at **02:00 Asia/Kolkata**
@@ -145,7 +156,8 @@ than silently scheduling the wrong hour.
 
 The response is `202` with `status: "accepted"`, Vercel's `jobId` when available,
 and `compression: { status: "accepted" | "already_running", jobId }`. The CMS
-waits only for the two trigger acknowledgements, never the compression sweep.
+waits for the optional refresh and both trigger acknowledgements. The
+compression sweep finishes asynchronously.
 The Render backend keeps working after returning its acknowledgement. Photos
 that finish too late for this build are picked up by the next daily build;
 the website's original-image fallback still applies.

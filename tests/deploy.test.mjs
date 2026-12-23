@@ -8,6 +8,9 @@ import ts from 'typescript';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BACKEND = 'https://backend.example/maintenance/webp';
+const REFRESH = 'https://backend.example/maintenance/website-build/refresh';
+const REFRESH_TOKEN = 'example-refresh-credential'.repeat(2);
+const ready = () => Response.json({ status: 'ready', id: crypto.randomUUID(), expiresAt: new Date(Date.now() + 3600000).toISOString() });
 const R2_SECRET = 'test-storage-secret';
 const HOOK = 'https://api.vercel.com/v1/integrations/deploy/prj_test/test-credential';
 const AD_REVISION = '2026-09-27T00:00:00.000Z';
@@ -76,10 +79,12 @@ function harness(options = {}) {
     cache.set(filename, loaded.exports);
     vm.runInNewContext(output, {
       module: loaded, exports: loaded.exports, Buffer, Response, Request, Error, URL, AbortSignal: options.fastTimeouts ? { timeout: () => AbortSignal.timeout(5) } : AbortSignal,
-      process: { env: { WEBSITE_DEPLOY_HOOK_URL: options.hook === undefined ? HOOK : options.hook, R2_SECRET_ACCESS_KEY: options.r2Secret === undefined ? R2_SECRET : options.r2Secret, WAREONGO_API_BASE: options.backend ?? 'https://backend.example' } },
+      process: { env: { WEBSITE_DEPLOY_HOOK_URL: options.hook === undefined ? HOOK : options.hook, R2_SECRET_ACCESS_KEY: options.r2Secret === undefined ? R2_SECRET : options.r2Secret, WAREONGO_API_BASE: options.backend ?? 'https://backend.example',
+        WEBSITE_BUILD_MODE: options.mode, WEBSITE_BUILD_REFRESH_TOKEN: options.refreshToken ?? REFRESH_TOKEN } },
       console: { error: (...args) => calls.logs.push(args.join(' ')) },
       fetch: async (...args) => {
         calls.fetch.push(args);
+        if (args[0] === REFRESH) return options.refresh ? options.refresh(...args) : ready();
         if (args[0] === BACKEND) {
           if (options.onCompression) return options.onCompression(...args);
           if (options.webpError) throw options.webpError;
@@ -259,6 +264,47 @@ test('manual Deploy preserves its success response and snapshots', async () => {
   assert.equal(h.calls.transactions, 1);
 });
 
+
+test('SQL nightly waits for a ready generation while WebP compression proceeds independently', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const h = harness({ mode: 'sql', refresh: () => gate });
+  const pending = h.post();
+  await Promise.resolve();
+  assert.deepEqual(h.calls.fetch.map(([url]) => url), [REFRESH, BACKEND]);
+  const init = h.calls.fetch[0][1];
+  assert.equal(init.headers.Authorization, 'Bearer ' + REFRESH_TOKEN);
+  assert.equal(init.redirect, 'error');
+  assert.equal(init.method, 'POST');
+  assert.equal(h.calls.transactions, 0);
+  release(ready());
+  const response = await pending;
+  assert.equal(response.status, 202);
+  assert.equal(h.calls.transactions, 1);
+  assert.deepEqual(h.calls.fetch.map(([url]) => url), [REFRESH, BACKEND, HOOK]);
+  assert.ok(!JSON.stringify(h.calls.fetch.slice(1)).includes(REFRESH_TOKEN));
+  assert.ok(!(await response.text()).includes(REFRESH_TOKEN));
+});
+
+test('failed or unconfirmed refresh prevents hook and CMS deployment records, including manual publications', async () => {
+  for (const options of [
+    { mode: 'typo' }, { refreshToken: '' }, { backend: 'http://backend.example' },
+    { refresh: () => new Response(REFRESH_TOKEN, { status: 503 }) },
+    { refresh: () => Response.json({ status: 'ready' }) },
+    { refresh: () => Response.json({ status: 'ready', id: crypto.randomUUID(), expiresAt: new Date(0).toISOString() }) },
+    { refresh: () => { throw new Error(REFRESH_TOKEN); } },
+  ]) {
+    const h = harness({ mode: 'sql', ...options });
+    assert.equal((await h.post()).status, 503);
+    assert.match(await h.action.triggerSiteBuild(), /refresh failed/);
+    assert.ok(!h.calls.fetch.some(([url]) => url === HOOK));
+    assert.equal(h.calls.transactions, 0);
+    assert.ok(!JSON.stringify(h.calls.logs).includes(REFRESH_TOKEN));
+  }
+  const h = harness({ mode: 'sql' });
+  assert.match(await h.action.triggerSiteBuild(), /^ok:/);
+  assert.deepEqual(h.calls.fetch.map(([url]) => url), [REFRESH, HOOK]);
+});
 
 test('cron starts both triggers concurrently and sends only a derived compression credential', async () => {
   let releaseBuild;

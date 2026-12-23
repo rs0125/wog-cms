@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { deployHookUrl } from '@/lib/deploy';
+import { refreshWebsiteBuild } from '@/lib/website-build-cache';
 import { contentOf as blogContentOf } from '@/lib/staging';
 import { contentOf as micromarketContentOf } from '@/lib/micromarket-staging';
 import { contentOf as locationContentOf } from '@/lib/location-staging';
@@ -15,6 +16,12 @@ export type SiteBuildResult =
 export async function requestSiteBuild(): Promise<SiteBuildResult> {
   const hook = deployHookUrl();
   if (!hook.ok) return { ok: false, status: 503, error: hook.error };
+
+  // Manual CMS publishes also need the just-approved edits. Git-only builds
+  // can reuse the most recent daily snapshot without requesting a refresh.
+  if ((process.env.WEBSITE_BUILD_MODE ?? 'live') !== 'live' && !await refreshWebsiteBuild()) {
+    return { ok: false, status: 503, error: 'Website cache refresh failed. No build was requested.' };
+  }
 
   // Step 1 — trigger the build.
   let jobId: string | undefined;

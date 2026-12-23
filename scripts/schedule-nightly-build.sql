@@ -54,7 +54,7 @@ select cron.schedule(
         )
       ),
       body := '{}'::jsonb,
-      timeout_milliseconds := 60000
+      timeout_milliseconds := 250000
     ) as request_id;
   $job$
 );

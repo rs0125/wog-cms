@@ -4,7 +4,7 @@ import { requestSiteBuild, type SiteBuildResult } from '@/lib/site-build';
 import { requestWebpCompression, type WebpTriggerResult } from '@/lib/webp-compression';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 const json = (body: unknown, status: number) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });

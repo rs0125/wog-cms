@@ -10,6 +10,8 @@ import { requireUser } from '@/lib/auth';
 // This is the security boundary. There is no proxy doing a partial check — one
 // place, in the render path, with access to the session.
 export const dynamic = 'force-dynamic';
+// Manual publication uses the same bounded refresh as the nightly deploy.
+export const maxDuration = 240;
 
 export default async function AuthedLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
